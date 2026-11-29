@@ -1318,6 +1318,7 @@ function photoGallery(manage=false){
       <div class="ops-toolbar"><a id="galleryOriginal" class="secondary" download>元ファイルを保存</a><div style="display:grid;gap:6px;justify-items:center"><form method="dialog"><button class="secondary" type="submit">閉じる</button></form><a id="galleryDeletionRequest" href="#galleryRequestStatus" style="font-size:.8rem;color:#345d83;text-underline-offset:3px">削除申請</a></div></div>
       <p id="galleryRequestStatus" class="hint" role="status" hidden></p>
       <p id="gallerySavedAt" class="hint" style="font-size:.78rem"></p>
+      <p id="galleryViewerStatus" class="hint" role="status" hidden></p>
       <img id="galleryViewerImage" style="display:block;width:100%;max-height:75dvh;object-fit:contain;margin-top:12px" alt="">
     </dialog>
     ${manage?`<dialog id="galleryRequestListDialog" class="ops-card edit-dialog" aria-labelledby="galleryRequestsTitle" style="width:min(92vw,600px)">
@@ -1595,7 +1596,11 @@ function initPhotoGallery(manage=false){
     requestStatus.hidden=!message;
     deletionRequest.setAttribute('aria-disabled',String(Boolean(operation&&operation.state!=='error')));
   }
+  const viewerStatus=byId('galleryViewerStatus');
+  let viewerRevision=0;
   viewer.addEventListener('close',()=>{
+    if(viewer.open)return;
+    viewerRevision++;
     displayedPhoto='';
     enlarged.removeAttribute('src');
     original.removeAttribute('href');
@@ -1608,28 +1613,64 @@ function initPhotoGallery(manage=false){
     if(!confirm('この写真の削除を運営に申請しますか？'))return;
     void runPhotoOperation(submissions,photoId,()=>api('photos?deletionRequests=1','POST',{photoId}),paintRequest);
   };
-  async function openGalleryPhoto(preview,feedback,sourceDialog){
-    const image=preview.querySelector('img');
+  async function openGalleryPhoto(preview){
+    const image=preview.querySelector('[data-gallery-image]');
     if(image.parentElement)imageObserver?.unobserve(image.parentElement);
-    preview.disabled=true;
-    try{
-      const url=await loadGalleryImage(image,true);
-      if(!preview.isConnected||(sourceDialog&&!sourceDialog.open))return;
-      if(!url){feedback.textContent='写真を読み込めませんでした。もう一度タップしてください。';return;}
+    const request=++viewerRevision;
+    const isCurrent=()=>viewer.open&&request===viewerRevision;
+    const thumbnail=imageUrls.get(image);
+    const saved=image.dataset.savedAt;
+    const fullUrl=(image.hasAttribute('data-thumbnail')?originalUrls:imageUrls).get(image);
+    enlarged.alt=image.alt;
+    enlarged.removeAttribute('src');
+    if(thumbnail)enlarged.src=thumbnail;
+    enlarged.hidden=!thumbnail;
+    enlarged.style.display=thumbnail?'block':'none';
+    byId('gallerySavedAt').textContent='保存日　'+(saved?displayDate(saved):'記録なし');
+    original.download=image.dataset.filename;
+    original.removeAttribute('href');
+    original.hidden=true;
+    displayedPhoto=image.dataset.galleryImage;
+    paintRequest(displayedPhoto);
+    viewerStatus.textContent=thumbnail?'元画像を読み込み中…':'写真を読み込み中…';
+    viewerStatus.hidden=false;
+    if(!viewer.open)viewer.showModal();
+
+    const fullLoad=fullUrl||loadGalleryImage(image,true);
+    if(!thumbnail&&image.hasAttribute('data-thumbnail')){
+      void loadGalleryImage(image).then(url=>{
+        if(!url||!isCurrent()||enlarged.hasAttribute('src'))return;
+        enlarged.src=url;
+        enlarged.hidden=false;
+        enlarged.style.display='block';
+      });
+    }
+    const url=await fullLoad;
+    if(!isCurrent())return;
+    if(!url){
+      viewerStatus.textContent='元画像を読み込めませんでした。閉じてもう一度お試しください。';
+      return;
+    }
+    original.href=url;
+    original.hidden=false;
+    if(enlarged.getAttribute('src')!==url){
+      const fullImage=new Image();
+      fullImage.src=url;
+      try{await fullImage.decode();}
+      catch{
+        if(isCurrent())viewerStatus.textContent='元画像を表示できませんでした。元ファイルは保存できます。';
+        return;
+      }
+      if(!isCurrent())return;
       enlarged.src=url;
-      enlarged.alt=image.alt;
-      const saved=image.dataset.savedAt;
-      byId('gallerySavedAt').textContent='保存日　'+(saved?displayDate(saved):'記録なし');
-      original.href=url;
-      original.download=image.dataset.filename;
-      displayedPhoto=image.dataset.galleryImage;
-      paintRequest(displayedPhoto);
-      if(!viewer.open)viewer.showModal();
-    }finally{preview.disabled=false;}
+      enlarged.hidden=false;
+      enlarged.style.display='block';
+    }
+    viewerStatus.hidden=true;
   }
   list.onclick=async event=>{
     const preview=event.target.closest('[data-gallery-view]');
-    if(preview){await openGalleryPhoto(preview,status);return;}
+    if(preview){await openGalleryPhoto(preview);return;}
     const chip=event.target.closest('[data-gallery-tag]');
     if(chip){toggleSearchTag(chip.dataset.galleryTag);return;}
     const remove=event.target.closest('[data-gallery-delete]');
@@ -1685,7 +1726,7 @@ function initPhotoGallery(manage=false){
     requestMore.onclick=()=>void refreshRequests(true);
     requestsList.onclick=async event=>{
       const preview=event.target.closest('[data-gallery-view]');
-      if(preview){await openGalleryPhoto(preview,requestsStatus,requestDialog);return;}
+      if(preview){await openGalleryPhoto(preview);return;}
       const remove=event.target.closest('[data-gallery-approve]');
       if(!remove||!confirm('申請された写真をギャラリーから削除しますか？'))return;
       void deletePhoto(remove.dataset.galleryApprove);
