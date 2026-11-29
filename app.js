@@ -1349,6 +1349,7 @@ function initPhotoGallery(manage=false){
   const firstPages=new Map();
   const imageRequests=new WeakMap(), imageUrls=new Map();
   const originalRequests=new WeakMap(), originalUrls=new Map();
+  const inlineGalleryPhotos=new WeakMap();
   async function loadGalleryImage(image,full=false){
     const separate=full&&image.hasAttribute('data-thumbnail');
     const requests=separate?originalRequests:imageRequests;
@@ -1360,10 +1361,18 @@ function initPhotoGallery(manage=false){
     let url;
     const task=(async()=>{
       try{
-        const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage);
-        const response=await pagesFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint);
-        if(!response.ok)throw Error('写真を取得できませんでした。');
-        const blob=await response.blob();
+        const inline=!separate&&inlineGalleryPhotos.get(image);
+        let blob;
+        if(inline){
+          const bytes=Uint8Array.from(atob(inline.base64),char=>char.charCodeAt(0));
+          blob=new Blob([bytes],{type:inline.mime});
+          inlineGalleryPhotos.delete(image);
+        }else{
+          const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage);
+          const response=await pagesFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint);
+          if(!response.ok)throw Error('写真を取得できませんでした。');
+          blob=await response.blob();
+        }
         if(!image.isConnected)return '';
         url=URL.createObjectURL(blob);
         if(!separate){
@@ -1428,6 +1437,7 @@ function initPhotoGallery(manage=false){
     const tags=[...new Set([...chosenTags,...(typedTag?[typedTag]:[])])].sort();
     for(const tag of tags)params.append('tag',tag);
     if(append&&next)params.set('before',next);
+    if(!append)params.set('firstPreviews','1');
     more.disabled=true;
     status.textContent='写真を読み込み中…';
     try {
@@ -1460,8 +1470,10 @@ function initPhotoGallery(manage=false){
         releaseGalleryImages(list);
         list.innerHTML=cards;
       }
-      for(const card of Array.from(list.children).slice(startAt)){
+      for(const [index,card] of Array.from(list.children).slice(startAt).entries()){
         const image=card.querySelector('[data-gallery-image]');
+        const inline=page.photos[index].inlinePhoto;
+        if(inline)inlineGalleryPhotos.set(image,inline);
         if(!imageObserver||image.hasAttribute('data-gallery-eager'))void loadGalleryImage(image);
         else imageObserver.observe(image.parentElement);
       }
