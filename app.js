@@ -1355,6 +1355,9 @@ function initPhotoGallery(manage=false){
     const urls=separate?originalUrls:imageUrls;
     if(urls.has(image))return urls.get(image);
     if(requests.has(image))return requests.get(image);
+    const placeholder=!separate&&image.parentElement?.querySelector('[data-gallery-loading]');
+    if(placeholder)placeholder.textContent='読み込み中…';
+    let url;
     const task=(async()=>{
       try{
         const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage);
@@ -1362,11 +1365,23 @@ function initPhotoGallery(manage=false){
         if(!response.ok)throw Error('写真を取得できませんでした。');
         const blob=await response.blob();
         if(!image.isConnected)return '';
-        const url=URL.createObjectURL(blob);
+        url=URL.createObjectURL(blob);
+        if(!separate){
+          image.src=url;
+          if(placeholder)await image.decode();
+        }
+        if(!image.isConnected){URL.revokeObjectURL(url);return '';}
         urls.set(image,url);
-        if(!separate)image.src=url;
+        if(placeholder){
+          image.hidden=false;
+          placeholder.remove();
+        }
         return url;
-      }catch{return '';}
+      }catch{
+        if(url)URL.revokeObjectURL(url);
+        if(placeholder)placeholder.textContent='写真を読み込めませんでした。';
+        return '';
+      }
       finally{requests.delete(image);}
     })();
     requests.set(image,task);
@@ -1376,13 +1391,14 @@ function initPhotoGallery(manage=false){
     for(const entry of entries){
       if(!entry.isIntersecting)continue;
       imageObserver.unobserve(entry.target);
-      void loadGalleryImage(entry.target);
+      const image=entry.target.querySelector('[data-gallery-image]');
+      if(image)void loadGalleryImage(image);
     }
   },{rootMargin:'160px'}):null;
   function releaseGalleryImages(container){
     if(container){
       for(const image of container.querySelectorAll('[data-gallery-image]')){
-        imageObserver?.unobserve(image);
+        if(image.parentElement)imageObserver?.unobserve(image.parentElement);
         for(const urls of [imageUrls,originalUrls]){
           const url=urls.get(image);
           if(url)URL.revokeObjectURL(url);
@@ -1434,7 +1450,7 @@ function initPhotoGallery(manage=false){
       const cards=page.photos.map((photo,index)=>{
         const tags=expandableTags(photo.tags,'data-gallery-tag',4);
         return `<article class="ops-card" style="padding:8px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 180px">
-          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><img data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
+          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
           <div class="feature-links" style="margin-top:6px;overflow-wrap:anywhere">${tags}${manage?`<button class="secondary" type="button" data-gallery-delete="${esc(photo.id)}">削除</button><output class="hint" data-gallery-delete-time="${esc(photo.id)}" aria-live="off"></output>`:''}</div>
           <output class="hint" data-gallery-request-time="${esc(photo.id)}" aria-live="off" hidden></output>
         </article>`;
@@ -1448,7 +1464,7 @@ function initPhotoGallery(manage=false){
       for(const card of Array.from(list.children).slice(startAt)){
         const image=card.querySelector('[data-gallery-image]');
         if(!imageObserver||image.hasAttribute('data-gallery-eager'))void loadGalleryImage(image);
-        else imageObserver.observe(image);
+        else imageObserver.observe(image.parentElement);
       }
       for(const id of deletions.keys())paintDeletion(id);
       for(const id of submissions.keys())paintRequest(id);
@@ -1583,7 +1599,7 @@ function initPhotoGallery(manage=false){
   };
   async function openGalleryPhoto(preview,feedback,sourceDialog){
     const image=preview.querySelector('img');
-    imageObserver?.unobserve(image);
+    if(image.parentElement)imageObserver?.unobserve(image.parentElement);
     preview.disabled=true;
     try{
       const url=await loadGalleryImage(image,true);
@@ -1637,7 +1653,7 @@ function initPhotoGallery(manage=false){
         requestsList.insertAdjacentHTML('beforeend',cards);
         for(const card of Array.from(requestsList.children).slice(startAt)){
           const image=card.querySelector('[data-gallery-image]');
-          if(imageObserver)imageObserver.observe(image);
+          if(imageObserver)imageObserver.observe(image.parentElement);
           else void loadGalleryImage(image);
         }
         for(const id of deletions.keys())paintDeletion(id);
