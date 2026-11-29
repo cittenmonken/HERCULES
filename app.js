@@ -64,10 +64,32 @@ function bindPagesLogin(form, onSuccess) {
     finally{clearInterval(timer);progress.hidden=true;button.textContent=label;button.disabled=false;}
   };
 }
+let galleryPageRequest;
+function firstGalleryPage(){
+  const now=Date.now();
+  if(galleryPageRequest&&now-galleryPageRequest.started<10000)return galleryPageRequest.result;
+  const pending={started:now,result:api('photos?firstPreviews=8')};
+  galleryPageRequest=pending;
+  void pending.result.catch(()=>{
+    if(galleryPageRequest===pending)galleryPageRequest=undefined;
+  });
+  return pending.result;
+}
+
 document.addEventListener('click', event=>{
   const link=event.target.closest('a[href]');
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||!link||link.target)return;
   const url=new URL(link.href);
+  if(url.origin===location.origin&&/^\/HERCULES\/photos\/?$/.test(url.pathname)&&!link.hasAttribute('download')&&!url.search&&!url.hash&&!/^\/admin(?:\/|$)/.test(pagePath())){
+    if(/^\/photos\/?$/.test(pagePath()))return;
+    event.preventDefault();
+    url.pathname='/HERCULES/photos/';
+    history.pushState(null,'',url);
+    document.getElementById('siteMenu')?.close();
+    renderPhotos();
+    window.scrollTo(0,0);
+    return;
+  }
   const route=url.pathname.match(/^\/HERCULES\/admin(?:\/([^/]+))?\/?$/);
   if(!route||url.origin!==location.origin||route[1]&&!Object.hasOwn(adminPages,route[1]))return;
   event.preventDefault();
@@ -1019,6 +1041,7 @@ document.addEventListener('click',event=>{
   const trigger=event.target.closest('[data-menu-open]');
   if(trigger){
     const drawer=document.getElementById('siteMenu');
+    if(!/^\/(?:admin|photos)(?:\/|$)/.test(pagePath()))void firstGalleryPage().catch(()=>{});
     if(!drawer||drawer.open)return;
     drawer.addEventListener('close',()=>{
       trigger.setAttribute('aria-expanded','false');
@@ -1473,7 +1496,9 @@ function initPhotoGallery(manage=false){
     try {
       const key=JSON.stringify(tags);
       const cached=append?null:firstPages.get(key);
-      const page=cached&&Date.now()-cached.at<15000?cached.page:await api('photos?'+params);
+      const page=cached&&Date.now()-cached.at<15000
+        ? cached.page
+        : await (!manage&&!append&&!tags.length?firstGalleryPage():api('photos?'+params));
       if(request===revision&&!append&&page!==cached?.page){
         if(firstPages.size>=12)firstPages.delete(firstPages.keys().next().value);
         firstPages.set(key,{page,at:Date.now()});
@@ -1610,6 +1635,7 @@ function initPhotoGallery(manage=false){
     return runPhotoOperation(deletions,id,async()=>{
       await api('photos/'+encodeURIComponent(id),'DELETE');
       firstPages.clear();
+      galleryPageRequest=undefined;
     },paintDeletion);
   }
   function paintRequest(id){
@@ -1697,6 +1723,11 @@ function initPhotoGallery(manage=false){
     }
     viewerStatus.hidden=true;
   }
+  list.onpointerup=event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    const image=event.target.closest('[data-gallery-view]')?.querySelector('[data-gallery-image]');
+    if(image?.hasAttribute('data-thumbnail'))void loadGalleryImage(image,true);
+  };
   list.onclick=async event=>{
     const preview=event.target.closest('[data-gallery-view]');
     if(preview){await openGalleryPhoto(preview);return;}
@@ -1837,6 +1868,7 @@ function initPhotoGallery(manage=false){
       notice.hidden=false;
       uploadDialog.close();
       firstPages.clear();
+      galleryPageRequest=undefined;
       clearSearch();
     }catch(error){result.textContent=error.message+'（経過 '+seconds()+' 秒）';}
     finally{
@@ -3161,6 +3193,7 @@ document.addEventListener('change',event=>{
     const [settingsLoaded]=await Promise.all([loadSettings(),loadCountdowns()]);
     return settingsLoaded;
   })();
+  if(!document.getElementById('homeMeeting'))return;
   updateHomeDetails();
   updateAnnouncementBadge();
   if(new URLSearchParams(location.search).get('notice')==='announcement')void openAnnouncement();
