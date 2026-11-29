@@ -1448,10 +1448,9 @@ function initPhotoGallery(manage=false){
       }
 
       const cards=page.photos.map((photo,index)=>{
-        const tags=expandableTags(photo.tags,'data-gallery-tag',4);
         return `<article class="ops-card" style="padding:8px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 180px">
           <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
-          <div class="feature-links" style="margin-top:6px;overflow-wrap:anywhere">${tags}${manage?`<button class="secondary" type="button" data-gallery-delete="${esc(photo.id)}">削除</button><output class="hint" data-gallery-delete-time="${esc(photo.id)}" aria-live="off"></output>`:''}</div>
+          ${manage?`<div class="feature-links" style="margin-top:6px;overflow-wrap:anywhere"><button class="secondary" type="button" data-gallery-delete="${esc(photo.id)}">削除</button><output class="hint" data-gallery-delete-time="${esc(photo.id)}" aria-live="off"></output></div>`:''}
           <output class="hint" data-gallery-request-time="${esc(photo.id)}" aria-live="off" hidden></output>
         </article>`;
       }).join('');
