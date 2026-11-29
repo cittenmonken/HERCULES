@@ -2178,8 +2178,8 @@ function inventoryPanel(manage=false){
         <div class="field"><label for="inventoryInitialPreset">所在（任意）</label><select id="inventoryInitialPreset"><option value="">未登録</option>${inventoryPlaceOptions}</select></div>
         <div id="inventoryInitialCustom" hidden>${field('inventoryInitialPlace','所在を入力','text','maxlength="120"')}</div>
         ${field('inventoryInitialStock','在庫（任意）','number','min="0" max="999999" step="1"')}
-        <div class="field"><label for="inventoryInitialPhoto">写真（任意）</label><input id="inventoryInitialPhoto" type="file" accept="image/*"></div>
       </div>
+      <div class="field"><label for="inventoryInitialPhoto">写真（任意・最大5枚）</label><input id="inventoryInitialPhoto" type="file" accept="image/*" multiple><small>写真を選ぶと、登録済みの写真を入れ替えます。</small></div>
       ${field('inventoryRegistrar','登録者名（任意）','text','maxlength="100"')}
       <div class="field"><label for="inventoryMemo">メモ（任意）</label><textarea id="inventoryMemo" maxlength="500"></textarea></div>
       <div class="inventory-options"><button class="primary" type="submit">保存</button><button class="secondary" id="inventoryCancel" type="button">キャンセル</button></div>
@@ -2216,7 +2216,7 @@ ${inventoryPlaceOptions}
           <div class="inventory-options" role="group" aria-label="ファイルを選択">
             <button type="button" class="secondary" id="inventoryChoosePhoto">写真から選ぶ</button>
           </div>
-          <input id="inventoryLibraryPhoto" type="file" accept="image/*" hidden>
+          <input id="inventoryLibraryPhoto" type="file" accept="image/*" multiple hidden>
           <p id="inventoryPhotoSelection" class="hint" role="status">写真が選択されていません。</p>
         </div>
         <div class="inventory-options"><button class="primary" type="submit">保存</button><button class="secondary" id="inventoryCloseLocation" type="button">キャンセル</button></div>
@@ -2248,6 +2248,35 @@ async function prepareInventoryPhoto(file){
     return photo;
   } finally { URL.revokeObjectURL(url); }
 }
+async function prepareInventoryPhotos(files){
+  if(files.length>5)throw Error('写真は5枚まで選択できます。');
+  if(!files.length)return null;
+  const photos=[];
+  for(const file of files)photos.push(await prepareInventoryPhoto(file));
+  if(photos.length===1)return photos[0];
+  const header=new Uint8Array(5+photos.length*4);
+  header.set([73,78,86,1,48+photos.length]);
+  const view=new DataView(header.buffer);
+  photos.forEach((photo,index)=>view.setUint32(5+index*4,photo.size));
+  return new Blob([header,...photos],{type:'application/octet-stream'});
+}
+async function inventoryPhotoBlobs(response){
+  const body=await response.blob();
+  if(body.type==='image/jpeg')return [body];
+  const data=new DataView(await body.arrayBuffer());
+  const count=data.byteLength>=5 && data.getUint32(0)===0x494e5601 ? data.getUint8(4)-48 : 0;
+  if(count<1||count>5||data.byteLength<5+count*4)throw Error('写真を読み込めませんでした。');
+  let offset=5+count*4;
+  const photos=[];
+  for(let index=0;index<count;index++){
+    const size=data.getUint32(5+index*4);
+    if(!size||offset+size>data.byteLength)throw Error('写真を読み込めませんでした。');
+    photos.push(body.slice(offset,offset+size,'image/jpeg'));
+    offset+=size;
+  }
+  if(offset!==data.byteLength)throw Error('写真を読み込めませんでした。');
+  return photos;
+}
 function initInventory(manage=false){
   const byId = id=>document.getElementById(id);
   const search = byId('inventorySearch'), filter = byId('inventoryFilter'), tagFilter = byId('inventoryTagFilter');
@@ -2260,12 +2289,12 @@ function initInventory(manage=false){
   const storagePreset = byId('inventoryStoragePreset');
   const storagePlaces = [...storagePreset.options].map(option=>option.value).filter(value=>value && value!=='other');
   const detailDialog = byId('inventoryDetailDialog'), whereFilter = byId('inventoryWhereFilter');
-  let detailPhotoRequest, detailPhotoUrl;
+  let detailPhotoRequest;
+  const detailPhotoUrls=[];
   function releaseDetailPhoto(){
     detailPhotoRequest?.abort();
     detailPhotoRequest=undefined;
-    if(detailPhotoUrl)URL.revokeObjectURL(detailPhotoUrl);
-    detailPhotoUrl=undefined;
+    while(detailPhotoUrls.length)URL.revokeObjectURL(detailPhotoUrls.pop());
   }
   detailDialog.addEventListener('close',()=>{if(!detailDialog.open)releaseDetailPhoto();});
   const tagOptions = byId('inventoryTagOptions');
@@ -2275,7 +2304,13 @@ function initInventory(manage=false){
   const photoSelection=byId('inventoryPhotoSelection');
   byId('inventoryChoosePhoto').onclick=()=>libraryPhoto.click();
   libraryPhoto.onchange=()=>{
-    photoSelection.textContent=libraryPhoto.files[0]?.name || '写真が選択されていません。';
+    const count=libraryPhoto.files.length;
+    if(count>5){
+      libraryPhoto.value='';
+      photoSelection.textContent='写真は5枚まで選択できます。';
+      return;
+    }
+    photoSelection.textContent=count?count+'枚選択しました。':'写真が選択されていません。';
   };
   const stockSource=byId('inventoryStockSource');
   const changeDate=byId('inventoryChangeDate'), holder=byId('inventoryHolder');
@@ -2360,10 +2395,7 @@ function initInventory(manage=false){
   function openDetails(item){
     byId('inventoryDetailTitle').textContent=item.name;
     const body = byId('inventoryDetailBody');
-    const image = document.createElement('img');
     releaseDetailPhoto();
-    image.alt=item.name+'の写真';
-    image.decoding='async';
     const labels = document.createElement('p');
     labels.className='inventory-labels';
     labels.textContent=[item.high_value?'高額物品':'',item.donated?'寄付':'',item.gear?'機材':''].filter(Boolean).join('　') || '備品';
@@ -2377,27 +2409,6 @@ function initInventory(manage=false){
       '返却：'+item.total_returned+'個'
     ].join('\n');
     body.replaceChildren(labels,counts);
-    if(item.has_photo){
-      const request=new AbortController();
-      detailPhotoRequest=request;
-      const photoStatus=document.createElement('p');
-      photoStatus.className='hint';
-      photoStatus.textContent='写真を読み込み中…';
-      body.prepend(photoStatus);
-      void (async()=>{
-        try{
-          const response=await pagesFetch(sitesOrigin+'/api/inventory/'+item.id+'/photo',{signal:request.signal});
-          if(!response.ok)throw Error();
-          const blob=await response.blob();
-          if(request.signal.aborted||!photoStatus.isConnected)return;
-          detailPhotoUrl=URL.createObjectURL(blob);
-          image.src=detailPhotoUrl;
-          photoStatus.replaceWith(image);
-        }catch{
-          if(!request.signal.aborted)photoStatus.textContent='写真を読み込めませんでした。';
-        }
-      })();
-    }
     const locations=stockLocationLines(item);
     if (locations.length) {
       const breakdown=document.createElement('p');
@@ -2425,6 +2436,40 @@ function initInventory(manage=false){
       description.className='inventory-description';
       description.textContent=item.description;
       body.append(description);
+    }
+    if(item.has_photo){
+      const request=new AbortController();
+      detailPhotoRequest=request;
+      const heading=document.createElement('h3');
+      heading.textContent='登録済みの写真';
+      const gallery=document.createElement('div');
+      gallery.style.cssText='display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))';
+      const photoStatus=document.createElement('p');
+      photoStatus.className='hint';
+      photoStatus.setAttribute('role','status');
+      photoStatus.textContent='写真を読み込み中…';
+      gallery.append(photoStatus);
+      body.append(heading,gallery);
+      void (async()=>{
+        try{
+          const response=await pagesFetch(sitesOrigin+ '/api/inventory/'+item.id+'/photo?all=1',{signal:request.signal});
+          if(!response.ok)throw Error();
+          const photos=await inventoryPhotoBlobs(response);
+          if(request.signal.aborted||!gallery.isConnected)return;
+          const images=photos.map((photo,index)=>{
+            const image=document.createElement('img');
+            image.alt=item.name+'の写真 '+(index+1);
+            image.decoding='async';
+            const url=URL.createObjectURL(photo);
+            detailPhotoUrls.push(url);
+            image.src=url;
+            return image;
+          });
+          gallery.replaceChildren(...images);
+        }catch{
+          if(!request.signal.aborted)photoStatus.textContent='写真を読み込めませんでした。';
+        }
+      })();
     }
     byId('inventoryDetailChange').onclick=()=>{
       detailDialog.close();
@@ -2581,7 +2626,7 @@ function initInventory(manage=false){
     byId('inventoryQuantityField').hidden=false;
     quantityAmount.required=true;
     quantityAmount.min='1';
-    byId('inventoryChangePhotoLabel').textContent=taking?'写真（任意）':'写真（必須）';
+    byId('inventoryChangePhotoLabel').textContent=taking?'写真（任意・最大5枚）':'写真（1〜5枚・必須）';
   }
   operation.onchange=updateLocationInputs;
   storagePreset.onchange=updateLocationInputs;
@@ -2597,8 +2642,8 @@ function initInventory(manage=false){
       locationStatus.textContent=taking?'持ち出せる在庫がありません。':'収納場所を入力してください。';
       return;
     }
-    const file=libraryPhoto.files[0];
-    if (!taking && !file) {
+    const files=libraryPhoto.files;
+    if (!taking && !files.length) {
       locationStatus.textContent='収納時の写真を選んでください。';
       byId('inventoryChoosePhoto').focus();
       return;
@@ -2617,7 +2662,7 @@ function initInventory(manage=false){
     controls.forEach(control=>control.disabled=true);
     locationStatus.textContent='保存中…';
     try {
-      const body=file?await prepareInventoryPhoto(file):null;
+      const body=await prepareInventoryPhotos(files);
       const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/inventory/'+item.id+'/quantity',{method:'PUT',headers,body});
       if (response.status===409) {
         await refresh();
@@ -2667,8 +2712,7 @@ function initInventory(manage=false){
       controls.forEach(control=>control.disabled=true);
       editStatus.textContent='保存中…';
       try {
-        const file=!editing && byId('inventoryInitialPhoto').files[0];
-        const body=file?await prepareInventoryPhoto(file):null;
+        const body=await prepareInventoryPhotos(byId('inventoryInitialPhoto').files);
         const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/inventory'+(editing?'/'+editing:''),{method:editing?'PUT':'POST',headers,body});
         if (!response.ok) throw new Error((await response.json()).error || '保存できませんでした。');
         editDialog.close();
