@@ -1370,7 +1370,8 @@ function initPhotoGallery(manage=false){
           inlineGalleryPhotos.delete(image);
         }else{
           const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage);
-          const response=await pagesFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint);
+          const response=await pagesFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint,
+            full?{priority:'high'}:{});
           if(!response.ok)throw Error('写真を取得できませんでした。');
           blob=await response.blob();
         }
@@ -1383,6 +1384,7 @@ function initPhotoGallery(manage=false){
         if(!image.isConnected){URL.revokeObjectURL(url);return '';}
         urls.set(image,url);
         if(placeholder){
+          image.style.display='block';
           image.hidden=false;
           placeholder.remove();
         }
@@ -1438,7 +1440,7 @@ function initPhotoGallery(manage=false){
     const tags=[...new Set([...chosenTags,...(typedTag?[typedTag]:[])])].sort();
     for(const tag of tags)params.append('tag',tag);
     if(append&&next)params.set('before',next);
-    if(!append)params.set('firstPreviews','1');
+    if(!append)params.set('firstPreviews','8');
     more.disabled=true;
     status.textContent='写真を読み込み中…';
     try {
@@ -1460,7 +1462,7 @@ function initPhotoGallery(manage=false){
 
       const cards=page.photos.map((photo,index)=>{
         return `<article class="ops-card" style="padding:8px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 180px">
-          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
+          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
           ${manage?`<div class="feature-links" style="margin-top:6px;overflow-wrap:anywhere"><button class="secondary" type="button" data-gallery-delete="${esc(photo.id)}">削除</button><output class="hint" data-gallery-delete-time="${esc(photo.id)}" aria-live="off"></output></div>`:''}
           <output class="hint" data-gallery-request-time="${esc(photo.id)}" aria-live="off" hidden></output>
         </article>`;
@@ -1475,7 +1477,7 @@ function initPhotoGallery(manage=false){
         const image=card.querySelector('[data-gallery-image]');
         const inline=page.photos[index].inlinePhoto;
         if(inline)inlineGalleryPhotos.set(image,inline);
-        if(!imageObserver||image.hasAttribute('data-gallery-eager'))void loadGalleryImage(image);
+        if(inline||!imageObserver||image.hasAttribute('data-gallery-eager'))void loadGalleryImage(image);
         else imageObserver.observe(image.parentElement);
       }
       for(const id of deletions.keys())paintDeletion(id);
