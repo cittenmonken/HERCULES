@@ -64,6 +64,15 @@ function bindPagesLogin(form, onSuccess) {
     finally{clearInterval(timer);progress.hidden=true;button.textContent=label;button.disabled=false;}
   };
 }
+async function galleryFetch(url,options){
+  for(let attempt=0;;attempt++){
+    const response=await pagesFetch(url,options);
+    if(response.status!==503||attempt>=7)return response;
+    const state=await response.clone().json().catch(()=>null);
+    if(!state?.preparing)return response;
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+}
 let galleryPageRequest;
 function firstGalleryPage(){
   const now=Date.now();
@@ -436,7 +445,8 @@ function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
 }
 async function api(path,method='GET',body){
-  const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const fetcher=method==='GET'&&path.startsWith('photos?')?galleryFetch:pagesFetch;
+  const response=await fetcher(sitesOrigin+'/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'操作できませんでした。');
   return result;
@@ -1420,7 +1430,7 @@ function initPhotoGallery(manage=false){
           inlineGalleryPhotos.delete(image);
         }else{
           const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage);
-          const response=await pagesFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint,
+          const response=await galleryFetch(!full&&image.hasAttribute('data-thumbnail')?endpoint+'?preview=1':endpoint,
             full?{priority:'high'}:{});
           if(!response.ok)throw Error('写真を取得できませんでした。');
           blob=await response.blob();
@@ -1720,7 +1730,7 @@ function initPhotoGallery(manage=false){
       let pending;
       try{
         const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage)+'?display=1';
-        const response=await pagesFetch(endpoint,{priority:'high'});
+        const response=await galleryFetch(endpoint,{priority:'high'});
         if(!response.ok)throw Error('拡大画像を取得できませんでした。');
         pending=URL.createObjectURL(await response.blob());
         const displayImage=new Image();
@@ -2129,7 +2139,7 @@ function facultyFor(row){
 }
 async function renderMembers(){
   const content=featurePage('部員統計');
-  const draw=({total=null,departments=[],grades=[],cohorts=[]}={},message='')=>{
+  const draw=({total=null,faculties:facultyStats=[],departments=[],grades=[],cohorts=[]}={},message='')=>{
     const count=value=>value===null?'—':value;
     const rows=(items,format)=>items.map(({name,count})=>`<li><span>${esc(name)}</span><strong>${format(count)}</strong></li>`).join('');
     const faculties=new Map();
@@ -2141,7 +2151,16 @@ async function renderMembers(){
     if(!departments.length){
       for(const [name,items] of Object.entries(facultyCatalog))faculties.set(name,items.map(name=>({name,count:null})));
     }
-    const facultyRows=Array.from(faculties,([name,items])=>`<details><summary>${esc(name)} <strong>${total===null?'—':items.reduce((sum,row)=>sum+row.count,0)} 名</strong></summary><ul>${rows(items,value=>count(value)+' 名')}</ul></details>`).join('');
+    const details=[];
+    const addDetail=row=>details.push(row)-1;
+    for(const row of facultyStats)if(!faculties.has(row.name))faculties.set(row.name,[]);
+    const facultyRows=Array.from(faculties,([name,items])=>{
+      const stats=facultyStats.find(row=>row.name===name);
+      const facultyTotal=total===null?null:stats?.count??items.reduce((sum,row)=>sum+row.count,0);
+      const id=addDetail({...stats,name,count:facultyTotal});
+      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join('');
+      return `<details><summary data-member-detail="${id}">${esc(name)} <strong>${count(facultyTotal)} 名</strong></summary><ul>${listed}</ul></details>`;
+    }).join('');
     const countsSection=(title,items,emptyNames)=>{
       const values=items.length?items:emptyNames.map(name=>({name,count:null}));
       return `<section><h2>${title}</h2><ul>${rows(values,value=>count(value)+' 名')}</ul></section>`;
@@ -2150,6 +2169,33 @@ async function renderMembers(){
       <section><h2>学部学科別</h2>${facultyRows}</section>
       ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'])}
       ${countsSection('回生別',cohorts,['一回生','二回生','三回生','四回生','五回生','六回生'])}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
+    content.insertAdjacentHTML('beforeend',`<dialog id="memberDetail" class="ops-card edit-dialog" aria-labelledby="memberDetailTitle" style="width:min(92vw,460px)">
+      <div class="ops-toolbar"><h2 id="memberDetailTitle"></h2><form method="dialog"><button class="secondary" type="submit">閉じる</button></form></div>
+      <div id="memberDetailBody"></div></dialog>`);
+    const dialog=content.querySelector('#memberDetail');
+    content.onclick=event=>{
+      const target=event.target.closest('[data-member-detail]');
+      if(!target)return;
+      const row=details[Number(target.dataset.memberDetail)];
+      if(!row)return;
+      if(target.tagName==='SUMMARY'&&!target.parentElement.open){
+        event.preventDefault();
+        target.parentElement.open=true;
+      }
+      dialog.querySelector('#memberDetailTitle').textContent=row.name;
+      const body=dialog.querySelector('#memberDetailBody');
+      const hasGender=Number.isSafeInteger(row.male)&&Number.isSafeInteger(row.female);
+      const members=row.male+row.female;
+      const share=members>0?(100*row.male/members):0;
+      const ratio=members>0?`男性 ${share.toFixed(1)}% ／ 女性 ${(100-share).toFixed(1)}%`:'割合を計算できる人数がありません。';
+      body.innerHTML=`<p>合計 <strong>${count(row.count)} 名</strong></p>${hasGender?`
+        ${members>0?`<div aria-hidden="true" style="width:min(100%,170px);aspect-ratio:1;margin:16px auto;border-radius:50%;background:conic-gradient(#3e6aa2 0% ${share}%, #a45276 ${share}% 100%)"></div>`:''}
+        <p style="text-align:center"><strong>${ratio}</strong></p>
+        <ul style="list-style:none;padding:0"><li><span aria-hidden="true" style="color:#3e6aa2">●</span> 男性 <strong>${row.male} 名</strong></li>
+        <li><span aria-hidden="true" style="color:#a45276">●</span> 女性 <strong>${row.female} 名</strong></li></ul>`:
+        '<p class="hint">この区分の男女別人数は未登録です。</p>'}`;
+      if(!dialog.open)dialog.showModal();
+    };
   };
   draw();
   try{
