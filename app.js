@@ -2159,15 +2159,17 @@ async function renderMembers(){
       const facultyTotal=total===null?null:stats?.count??items.reduce((sum,row)=>sum+row.count,0);
       const id=addDetail({...stats,name,count:facultyTotal});
       const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join('');
-      return `<details><summary data-member-detail="${id}">${esc(name)} <strong>${count(facultyTotal)} 名</strong></summary><ul>${listed}</ul></details>`;
+      return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem">${esc(name)} <strong>${count(facultyTotal)} 名</strong></summary><ul>${listed}</ul></details>
+        <button class="secondary" type="button" aria-label="${esc(name)}の詳細" data-member-detail="${id}" style="position:absolute;inset-block-start:8px;inset-inline-end:0;padding:6px 9px">詳細</button></div>`;
     }).join('');
-    const countsSection=(title,items,emptyNames)=>{
+    const countsSection=(title,items,emptyNames,hasDetails=false)=>{
       const values=items.length?items:emptyNames.map(name=>({name,count:null}));
-      return `<section><h2>${title}</h2><ul>${rows(values,value=>count(value)+' 名')}</ul></section>`;
+      const listed=hasDetails&&items.length?items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join(''):rows(values,value=>count(value)+' 名');
+      return `<section><h2>${title}</h2><ul>${listed}</ul></section>`;
     };
     content.innerHTML=`<h1>総部員数 <span>${count(total)} 名</span></h1><div class="stats-grid">
       <section><h2>学部学科別</h2>${facultyRows}</section>
-      ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'])}
+      ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'],true)}
       ${countsSection('回生別',cohorts,['一回生','二回生','三回生','四回生','五回生','六回生'])}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
     content.insertAdjacentHTML('beforeend',`<dialog id="memberDetail" class="ops-card edit-dialog" aria-labelledby="memberDetailTitle" style="width:min(92vw,460px)">
       <div class="ops-toolbar"><h2 id="memberDetailTitle"></h2><form method="dialog"><button class="secondary" type="submit">閉じる</button></form></div>
@@ -2178,10 +2180,6 @@ async function renderMembers(){
       if(!target)return;
       const row=details[Number(target.dataset.memberDetail)];
       if(!row)return;
-      if(target.tagName==='SUMMARY'&&!target.parentElement.open){
-        event.preventDefault();
-        target.parentElement.open=true;
-      }
       dialog.querySelector('#memberDetailTitle').textContent=row.name;
       const body=dialog.querySelector('#memberDetailBody');
       const hasGender=Number.isSafeInteger(row.male)&&Number.isSafeInteger(row.female);
@@ -2194,6 +2192,12 @@ async function renderMembers(){
         <ul style="list-style:none;padding:0"><li><span aria-hidden="true" style="color:#3e6aa2">●</span> 男性 <strong>${row.male} 名</strong></li>
         <li><span aria-hidden="true" style="color:#a45276">●</span> 女性 <strong>${row.female} 名</strong></li></ul>`:
         '<p class="hint">この区分の男女別人数は未登録です。</p>'}`;
+      if(row.grades?.length){
+        const format=(number,total)=>total>0?`${number}名（${(100*number/total).toFixed(1)}%）`:`${number}名`;
+        const grades=row.grades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td></tr>`).join('');
+        body.insertAdjacentHTML('beforeend',`<section style="margin-top:18px"><h3>学年別の男女比</h3><div style="overflow-x:auto"><table style="width:100%;text-align:center;border-spacing:6px 9px">
+          <thead><tr><th scope="col">学年</th><th scope="col">男性</th><th scope="col">女性</th></tr></thead><tbody>${grades}</tbody></table></div></section>`);
+      }
       if(!dialog.open)dialog.showModal();
     };
   };
