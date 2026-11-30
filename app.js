@@ -64,25 +64,28 @@ function bindPagesLogin(form, onSuccess) {
     finally{clearInterval(timer);progress.hidden=true;button.textContent=label;button.disabled=false;}
   };
 }
-async function galleryFetch(url,options){
+async function galleryFetch(url,options,state){
   for(let attempt=0;;attempt++){
     const response=await pagesFetch(url,options);
-    if(response.status!==503||attempt>=7)return response;
-    const state=await response.clone().json().catch(()=>null);
-    if(!state?.preparing)return response;
+    if(response.status!==503)return response;
+    const result=await response.clone().json().catch(()=>null);
+    if(!result?.preparing)return response;
+    if(state)state.preparing=true;
+    if(attempt>=7)return response;
     await new Promise(resolve=>setTimeout(resolve,2000));
   }
 }
 let galleryPageRequest;
 function firstGalleryPage(){
   const now=Date.now();
-  if(galleryPageRequest&&now-galleryPageRequest.started<10000)return galleryPageRequest.result;
-  const pending={started:now,result:api('photos?firstPreviews=8')};
+  if(galleryPageRequest&&now-galleryPageRequest.started<10000)return galleryPageRequest;
+  const pending={started:now,preparing:false};
+  pending.result=api('photos?firstPreviews=8','GET',undefined,pending);
   galleryPageRequest=pending;
   void pending.result.catch(()=>{
     if(galleryPageRequest===pending)galleryPageRequest=undefined;
   });
-  return pending.result;
+  return pending;
 }
 
 document.addEventListener('click', event=>{
@@ -444,9 +447,9 @@ const adminPages=Object.fromEntries([
 function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
 }
-async function api(path,method='GET',body){
+async function api(path,method='GET',body,galleryState){
   const fetcher=method==='GET'&&path.startsWith('photos?')?galleryFetch:pagesFetch;
-  const response=await fetcher(sitesOrigin+'/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const response=await fetcher(sitesOrigin+'/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)},galleryState);
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'操作できませんでした。');
   return result;
@@ -1051,7 +1054,7 @@ document.addEventListener('click',event=>{
   const trigger=event.target.closest('[data-menu-open]');
   if(trigger){
     const drawer=document.getElementById('siteMenu');
-    if(!/^\/(?:admin|photos)(?:\/|$)/.test(pagePath()))void firstGalleryPage().catch(()=>{});
+    if(!/^\/(?:admin|photos)(?:\/|$)/.test(pagePath()))void firstGalleryPage().result.catch(()=>{});
     if(!drawer||drawer.open)return;
     drawer.addEventListener('close',()=>{
       trigger.setAttribute('aria-expanded','false');
@@ -1371,7 +1374,7 @@ function photoGallery(manage=false){
       <div style="display:flex;gap:8px;margin-left:auto"><button class="primary" type="submit">検索</button><button class="secondary" type="reset">解除</button></div>
     </form>
     <div id="gallerySearchTags" class="feature-links" aria-label="検索に使える既存タグ"></div><p id="galleryTagHint" class="hint" style="margin-bottom:8px" hidden>複数選択できます。選んだタグのうち、どれか1つでも付いている写真を表示します。</p>
-    <p id="galleryStatus" role="status" style="margin:0"></p>
+    <p style="margin:0"><span id="galleryStatus" role="status"></span><span id="galleryElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums" hidden></span></p>
     <div id="galleryList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px"></div>
     <button class="secondary" id="galleryMore" type="button" hidden>もっと見る</button>
     <dialog id="galleryViewer" class="ops-card edit-dialog" aria-label="拡大写真" style="width:min(92vw,960px);max-width:92vw">
@@ -1485,8 +1488,11 @@ function initPhotoGallery(manage=false){
     for(const url of originalUrls.values())URL.revokeObjectURL(url);
     originalUrls.clear();
   }
+  const elapsed=byId('galleryElapsed');
+  let loadTimer;
   const galleryLifecycle=new MutationObserver(()=>{
     if(list.isConnected)return;
+    clearInterval(loadTimer);
     releaseGalleryImages();
     galleryLifecycle.disconnect();
   });
@@ -1502,13 +1508,34 @@ function initPhotoGallery(manage=false){
     if(append&&next)params.set('before',next);
     if(!append)params.set('firstPreviews','8');
     more.disabled=true;
+    const started=performance.now();
+    let state={}, shownPreparing=false;
+    const updateElapsed=()=>{
+      if(state.preparing&&!shownPreparing){
+        shownPreparing=true;
+        status.textContent='写真の配信データを準備しています。';
+      }
+      elapsed.textContent='　'+((performance.now()-started)/1000).toFixed(1)+' 秒';
+    };
+    clearInterval(loadTimer);
     status.textContent='写真を読み込み中…';
+    elapsed.hidden=false;
+    updateElapsed();
+    loadTimer=setInterval(updateElapsed,100);
     try {
       const key=JSON.stringify(tags);
       const cached=append?null:firstPages.get(key);
-      const page=cached&&Date.now()-cached.at<15000
-        ? cached.page
-        : await (!manage&&!append&&!tags.length?firstGalleryPage():api('photos?'+params));
+      const fresh=cached&&Date.now()-cached.at<15000;
+      let page=cached?.page;
+      if(!fresh){
+        if(!manage&&!append&&!tags.length){
+          state=firstGalleryPage();
+          updateElapsed();
+          page=await state.result;
+        }else{
+          page=await api('photos?'+params,'GET',undefined,state);
+        }
+      }
       if(request===revision&&!append&&page!==cached?.page){
         if(firstPages.size>=12)firstPages.delete(firstPages.keys().next().value);
         firstPages.set(key,{page,at:Date.now()});
@@ -1544,12 +1571,17 @@ function initPhotoGallery(manage=false){
       }
       for(const id of deletions.keys())paintDeletion(id);
       for(const id of submissions.keys())paintRequest(id);
+      elapsed.hidden=true;
       status.textContent=list.children.length?'':'該当する写真がありません。';
       more.hidden=!next;
     }catch(error){
-      if(request===revision)status.textContent=error.message;
+      if(request===revision){
+        updateElapsed();
+        elapsed.hidden=!state.preparing;
+        status.textContent=error.message;
+      }
     }finally{
-      if(request===revision){more.disabled=false;syncSearchChips();}
+      if(request===revision){clearInterval(loadTimer);more.disabled=false;syncSearchChips();}
     }
   }
   function syncSearchChips(){
