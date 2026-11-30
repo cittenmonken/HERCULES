@@ -71,7 +71,7 @@ async function galleryFetch(url,options,state){
     const result=await response.clone().json().catch(()=>null);
     if(!result?.preparing)return response;
     if(state)state.preparing=true;
-    if(attempt>=7)return response;
+    if(attempt>=(state?12:7))return response;
     await new Promise(resolve=>setTimeout(resolve,2000));
   }
 }
@@ -1375,6 +1375,7 @@ function photoGallery(manage=false){
     </form>
     <div id="gallerySearchTags" class="feature-links" aria-label="検索に使える既存タグ"></div><p id="galleryTagHint" class="hint" style="margin-bottom:8px" hidden>複数選択できます。選んだタグのうち、どれか1つでも付いている写真を表示します。</p>
     <p style="margin:0"><span id="galleryStatus" role="status"></span><span id="galleryElapsed" aria-hidden="true" style="font-variant-numeric:tabular-nums" hidden></span></p>
+    <button class="secondary" id="galleryRetry" type="button" hidden>再試行</button>
     <div id="galleryList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px"></div>
     <button class="secondary" id="galleryMore" type="button" hidden>もっと見る</button>
     <dialog id="galleryViewer" class="ops-card edit-dialog" aria-label="拡大写真" style="width:min(92vw,960px);max-width:92vw">
@@ -1498,6 +1499,7 @@ function initPhotoGallery(manage=false){
   });
   galleryLifecycle.observe(document.getElementById('app'),{childList:true});
   let next=null, revision=0, typedTag='', previousTags='';
+  const retry=byId('galleryRetry');
   const chosenTags=new Set();
   const deletions=new Map(), submissions=new Map();
   async function load(append=false){
@@ -1508,6 +1510,7 @@ function initPhotoGallery(manage=false){
     if(append&&next)params.set('before',next);
     if(!append)params.set('firstPreviews','8');
     more.disabled=true;
+    retry.hidden=true;
     const started=performance.now();
     let state={}, shownPreparing=false;
     const updateElapsed=()=>{
@@ -1578,7 +1581,9 @@ function initPhotoGallery(manage=false){
       if(request===revision){
         updateElapsed();
         elapsed.hidden=!state.preparing;
-        status.textContent=error.message;
+        status.textContent=state.preparing?'写真の準備に時間がかかっています。':error.message;
+        retry.hidden=false;
+        retry.onclick=()=>void load(append);
       }
     }finally{
       if(request===revision){clearInterval(loadTimer);more.disabled=false;syncSearchChips();}
