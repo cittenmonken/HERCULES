@@ -2190,7 +2190,7 @@ async function renderMembers(){
       const stats=facultyStats.find(row=>row.name===name);
       const facultyTotal=total===null?null:stats?.count??items.reduce((sum,row)=>sum+row.count,0);
       const id=addDetail({...stats,name,count:facultyTotal});
-      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join('');
+      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail({...row,isDepartment:true})}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join('');
       return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem">${esc(name)} <strong>${count(facultyTotal)} 名</strong></summary><ul>${listed}</ul></details>
         <button class="secondary" type="button" aria-label="${esc(name)}の詳細" data-member-detail="${id}" style="position:absolute;inset-block-start:8px;inset-inline-end:0;padding:6px 9px">詳細</button></div>`;
     }).join('');
@@ -2224,6 +2224,12 @@ async function renderMembers(){
         <ul style="list-style:none;padding:0"><li><span aria-hidden="true" style="color:#3e6aa2">●</span> 男性 <strong>${row.male} 名</strong></li>
         <li><span aria-hidden="true" style="color:#a45276">●</span> 女性 <strong>${row.female} 名</strong></li></ul>`:
         '<p class="hint">この区分の男女別人数は未登録です。</p>'}`;
+      if(row.isDepartment){
+        const year=value=>/^[０-９0-9]{4}$/.test(value??'')?value+'年度':value;
+        const facts=[['受入開始',year(row.intakeStart)],['受入終了',year(row.intakeEnd)],['学科前身',row.predecessor]];
+        const entries=facts.map(([label,value])=>`<dt style="color:var(--muted)">${label}</dt><dd style="margin:0;white-space:pre-line">${esc(value||'—')}</dd>`).join('');
+        body.insertAdjacentHTML('beforeend',`<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:18px 0">${entries}</dl>`);
+      }
       if(row.grades?.length){
         const format=(number,total)=>total>0?`${number}名（${(100*number/total).toFixed(1)}%）`:`${number}名`;
         const grades=row.grades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td></tr>`).join('');
