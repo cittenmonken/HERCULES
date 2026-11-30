@@ -1514,7 +1514,7 @@ function initPhotoGallery(manage=false){
 
       const cards=page.photos.map((photo,index)=>{
         return `<article class="ops-card" style="padding:8px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 180px">
-          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
+          <button class="secondary" type="button" data-gallery-view aria-label="写真を拡大" style="display:block;width:100%;padding:0;border:0"><span data-gallery-loading class="hint" style="display:grid;place-items:center;width:100%;aspect-ratio:4/3;border-radius:9px;background:#f4f9fc">読み込み中…</span><img hidden data-gallery-image="${esc(photo.id)}" data-filename="${esc(photo.filename||'写真.jpg')}" data-saved-at="${esc(photo.savedAt||'')}"${photo.hasThumbnail?' data-thumbnail':''}${photo.hasDisplay?' data-gallery-display':''}${!append&&index<2?' data-gallery-eager':''} alt="${esc(photo.tags.join('、')||'部活動の写真')}" decoding="async" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px"></button>
           ${manage?`<div class="feature-links" style="margin-top:6px;overflow-wrap:anywhere"><button class="secondary" type="button" data-gallery-delete="${esc(photo.id)}">削除</button><output class="hint" data-gallery-delete-time="${esc(photo.id)}" aria-live="off"></output></div>`:''}
           <output class="hint" data-gallery-request-time="${esc(photo.id)}" aria-live="off" hidden></output>
         </article>`;
@@ -1652,11 +1652,16 @@ function initPhotoGallery(manage=false){
     deletionRequest.setAttribute('aria-disabled',String(Boolean(operation&&operation.state!=='error')));
   }
   const viewerStatus=byId('galleryViewerStatus');
-  let viewerRevision=0;
+  let viewerRevision=0, renditionUrl;
+  function releaseRendition(){
+    if(renditionUrl)URL.revokeObjectURL(renditionUrl);
+    renditionUrl=undefined;
+  }
   viewer.addEventListener('close',()=>{
     if(viewer.open)return;
     viewerRevision++;
     displayedPhoto='';
+    releaseRendition();
     enlarged.removeAttribute('src');
     original.removeAttribute('href');
   });
@@ -1672,6 +1677,8 @@ function initPhotoGallery(manage=false){
     const image=preview.querySelector('[data-gallery-image]');
     if(image.parentElement)imageObserver?.unobserve(image.parentElement);
     const request=++viewerRevision;
+    releaseRendition();
+    original.onclick=null;
     const isCurrent=()=>viewer.open&&request===viewerRevision;
     const thumbnail=imageUrls.get(image);
     const saved=image.dataset.savedAt;
@@ -1683,14 +1690,59 @@ function initPhotoGallery(manage=false){
     enlarged.style.display=thumbnail?'block':'none';
     byId('gallerySavedAt').textContent='保存日　'+(saved?displayDate(saved):'記録なし');
     original.download=image.dataset.filename;
+    original.textContent='元ファイルを保存';
     original.removeAttribute('href');
     original.hidden=true;
     displayedPhoto=image.dataset.galleryImage;
     paintRequest(displayedPhoto);
-    viewerStatus.textContent=thumbnail?'元画像を読み込み中…':'写真を読み込み中…';
+    viewerStatus.textContent=image.hasAttribute('data-gallery-display')?'高画質の写真を読み込み中…':thumbnail?'元画像を読み込み中…':'写真を読み込み中…';
     viewerStatus.hidden=false;
     if(!viewer.open)viewer.showModal();
 
+    if(image.hasAttribute('data-gallery-display')){
+      original.href='#galleryOriginal';
+      original.hidden=false;
+      let downloading=false;
+      original.onclick=async event=>{
+        event.preventDefault();
+        if(downloading)return;
+        downloading=true;
+        original.textContent='元ファイルを取得中…';
+        const url=await loadGalleryImage(image,true);
+        downloading=false;
+        if(!isCurrent())return;
+        original.textContent='元ファイルを保存';
+        if(!url)return;
+        original.href=url;
+        original.onclick=null;
+        original.click();
+      };
+      let pending;
+      try{
+        const endpoint=sitesOrigin+'/api/photos/'+encodeURIComponent(image.dataset.galleryImage)+'?display=1';
+        const response=await pagesFetch(endpoint,{priority:'high'});
+        if(!response.ok)throw Error('拡大画像を取得できませんでした。');
+        pending=URL.createObjectURL(await response.blob());
+        const displayImage=new Image();
+        displayImage.src=pending;
+        await displayImage.decode();
+        if(!isCurrent())return;
+        renditionUrl=pending;
+        pending=undefined;
+        enlarged.src=renditionUrl;
+        enlarged.hidden=false;
+        enlarged.style.display='block';
+        viewerStatus.hidden=true;
+        return;
+      }catch{
+        if(!isCurrent())return;
+        original.onclick=null;
+        original.hidden=true;
+        original.removeAttribute('href');
+      }finally{
+        if(pending)URL.revokeObjectURL(pending);
+      }
+    }
     const fullLoad=fullUrl||loadGalleryImage(image,true);
     if(!thumbnail&&image.hasAttribute('data-thumbnail')){
       void loadGalleryImage(image).then(url=>{
@@ -1726,7 +1778,7 @@ function initPhotoGallery(manage=false){
   list.onpointerup=event=>{
     if(!event.isPrimary||event.button!==0)return;
     const image=event.target.closest('[data-gallery-view]')?.querySelector('[data-gallery-image]');
-    if(image?.hasAttribute('data-thumbnail'))void loadGalleryImage(image,true);
+    if(image?.hasAttribute('data-thumbnail')&&!image.hasAttribute('data-gallery-display'))void loadGalleryImage(image,true);
   };
   list.onclick=async event=>{
     const preview=event.target.closest('[data-gallery-view]');
@@ -1820,20 +1872,30 @@ function initPhotoGallery(manage=false){
       reader.readAsDataURL(file);
     });
   }
-  async function galleryThumbnail(file){
+  async function galleryRenditions(file){
     const url=URL.createObjectURL(file);
+    const result={};
     try{
       const image=new Image();
       image.src=url;
       await image.decode();
-      const scale=Math.min(1,320/Math.max(image.naturalWidth,image.naturalHeight));
       const canvas=document.createElement('canvas');
-      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
-      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-      canvas.getContext('2d',{alpha:false}).drawImage(image,0,0,canvas.width,canvas.height);
-      const preview=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.7));
-      if(preview&&preview.size<=40960)return await fileAsBase64(preview);
+      async function encode(maxSize,quality){
+        const scale=Math.min(1,maxSize/Math.max(image.naturalWidth,image.naturalHeight));
+        canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+        canvas.getContext('2d',{alpha:false}).drawImage(image,0,0,canvas.width,canvas.height);
+        return new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      }
+      const thumbnail=await encode(320,.7);
+      if(thumbnail&&thumbnail.size<=40960)result.thumbnail=await fileAsBase64(thumbnail);
+      if(result.thumbnail&&file.size>192*1024&&/\.(?:jpe?g|heic|heif)$/i.test(file.name)){
+        let display=await encode(1440,.72);
+        if(!display||display.size>160*1024)display=await encode(1120,.62);
+        if(display&&display.size<=160*1024)result.display=await fileAsBase64(display);
+      }
     }catch{}finally{URL.revokeObjectURL(url);}
+    return result;
   }
   let selection=[];
   input.onchange=()=>{selection=Array.from(input.files,file=>({file,id:crypto.randomUUID()}));};
@@ -1856,8 +1918,8 @@ function initPhotoGallery(manage=false){
       const photos=[];
       for(const {file,id} of selection){
         result.textContent=`写真を準備中（${photos.length+1}／${selection.length}）…`;
-        const [image,thumbnail]=await Promise.all([fileAsBase64(file),galleryThumbnail(file)]);
-        photos.push({id,image,filename:file.name,thumbnail});
+        const [image,renditions]=await Promise.all([fileAsBase64(file),galleryRenditions(file)]);
+        photos.push({id,image,filename:file.name,...renditions});
       }
       result.textContent='写真を保存中…';
       await api('photos','POST',{photos,tags});
