@@ -135,27 +135,20 @@ document.addEventListener('click', event=>{
   const link=event.target.closest('a[href]');
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||!link||link.target)return;
   const url=new URL(link.href);
-  if(url.origin===location.origin&&/^\/HERCULES\/photos\/?$/.test(url.pathname)&&!link.hasAttribute('download')&&!url.search&&!url.hash&&!/^\/admin(?:\/|$)/.test(pagePath())){
-    if(/^\/photos\/?$/.test(pagePath()))return;
+  const destination=publicPath(url.pathname);
+  const current=pagePath().replace(/\/$/,'')||'/';
+  if(url.origin===location.origin&&!link.hasAttribute('download')&&
+     !/^\/admin(?:\/|$)/.test(current)&&publicRoutes.has(destination)&&
+     (publicRoutes.has(current)||destination==='/photos'||destination==='/guide')&&!url.search&&
+     (!url.hash||destination==='/guide')){
+    if(destination===current&&location.hash===url.hash){
+      event.preventDefault();
+      closeSiteMenu(document.getElementById('siteMenu'));
+      return;
+    }
     event.preventDefault();
-    url.pathname='/HERCULES/photos/';
-    history.pushState(null,'',url);
-    document.getElementById('siteMenu')?.close();
-    renderPhotos();
-    window.scrollTo(0,0);
-    return;
-  }
-  if(url.origin===location.origin&&/^\/HERCULES\/guide\/?$/.test(url.pathname)&&
-      !link.hasAttribute('download')&&!/^\/admin(?:\/|$)/.test(pagePath())){
-    if(/^\/guide\/?$/.test(pagePath())&&location.hash===url.hash)return;
-    event.preventDefault();
-    history.pushState(null,'',url);
-    document.getElementById('siteMenu')?.close();
-    window.scrollTo(0,0);
-    renderGuide('/guide');
-    const heading=document.querySelector('#guideContent h1');
-    heading?.setAttribute('tabindex','-1');
-    heading?.focus({preventScroll:true});
+    history.pushState({herculesPublic:true},'',url);
+    openPublicRoute(destination);
     return;
   }
   const route=url.pathname.match(/^\/HERCULES\/admin(?:\/([^/]+))?\/?$/);
@@ -164,10 +157,10 @@ document.addEventListener('click', event=>{
   history.pushState(null,'',url);
   admin(route[1]||'');
 });
-window.addEventListener('popstate',()=>{
+window.addEventListener('popstate',event=>{
   const route=pagePath().match(/^\/admin(?:\/([^/]+))?\/?$/);
   if(route&&(!route[1]||Object.hasOwn(adminPages,route[1])))admin(route[1]||'');
-  else if(/^\/guide\/?$/.test(pagePath()))renderGuide('/guide');
+  else if(event.state?.herculesPublic&&publicRoutes.has(publicPath(location.pathname)))openPublicRoute(publicPath(location.pathname),false);
   else location.reload();
 });
 
@@ -1126,7 +1119,6 @@ document.addEventListener('click',event=>{
   const trigger=event.target.closest('[data-menu-open]');
   if(trigger){
     const drawer=document.getElementById('siteMenu');
-    if(!/^\/(?:admin|photos)(?:\/|$)/.test(pagePath()))void firstGalleryPage().result.catch(()=>{});
     if(!drawer||drawer.open)return;
     drawer.addEventListener('close',()=>{
       trigger.setAttribute('aria-expanded','false');
@@ -2428,7 +2420,25 @@ const quizGrades=[
   ['星空博士',['','星の名前七不思議','星座は誰が決めたのか','空を廻る太陽や星々','太陽と月、仲良くして','太陽系の仲間たち','太陽系の彼方には何がある','天文学のあゆみ','そして宇宙へ']],
   ['星博士ジュニア',['宇宙にのりだそう','月と地球','太陽と地球','太陽系の世界','星座の世界','星と銀河の世界','天体観察入門']]
 ];
-const originalQuiz=window.herculesOriginalQuiz;
+let originalQuizRequest, baseQuizRequest;
+function loadOriginalQuiz(){
+  if(window.herculesOriginalQuiz)return Promise.resolve(window.herculesOriginalQuiz);
+  if(originalQuizRequest)return originalQuizRequest;
+  originalQuizRequest=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='/HERCULES/quiz-bank.js';
+    script.onload=()=>window.herculesOriginalQuiz?resolve(window.herculesOriginalQuiz):reject(Error('問題を読み込めませんでした。'));
+    script.onerror=()=>reject(Error('問題を読み込めませんでした。'));
+    document.head.append(script);
+  }).catch(error=>{originalQuizRequest=null;throw error;});
+  return originalQuizRequest;
+}
+function loadBaseQuiz(){
+  return baseQuizRequest??=fetch('/HERCULES/quiz-exam20-20261202.json').then(response=>{
+    if(!response.ok)throw Error('Quiz unavailable');
+    return response.json();
+  }).catch(error=>{baseQuizRequest=null;throw error;});
+}
 function shuffleQuiz(pool){
   const deck=[...pool];
   for(let i=deck.length-1;i>0;i--){
@@ -2467,10 +2477,7 @@ async function renderQuiz(){
     const previous=recentPageData('space-quiz');
     let bank=previous?.questions??[],unavailable=false,loading=!previous;
     const bankRequest=readPageData('space-quiz');
-    if(!previous)void fetch('/HERCULES/quiz-exam20-20261202.json').then(response=>{
-      if(!response.ok)throw Error('Quiz unavailable');
-      return response.json();
-    }).then(questions=>{
+    if(!previous)void loadBaseQuiz().then(questions=>{
       if(!bank.length){
         bank=questions;
         if(content.querySelector('.quiz-groups'))chooseGrade();
@@ -2499,7 +2506,7 @@ async function renderQuiz(){
       content.innerHTML=title+`<h2>Chat GPT</h2><form class="quiz-form">
         <div class="original-quiz-filters"><div class="field"><label for="originalGrade">級</label><select id="originalGrade"><option value="">指定なし</option>${quizGrades.map(([name],i)=>`<option value="${i+1}">${i+1}級　${name}</option>`).join('')}</select></div>
         <div class="field"><label for="originalChapter">章</label><select id="originalChapter"></select></div></div>
-        <button type="submit" class="primary">スタート</button></form>
+        <button type="submit" class="primary">スタート</button><output role="status"></output></form>
         <p><button type="button" class="secondary" id="quizBack">戻る</button></p>`;
       const gradeSelect=content.querySelector('#originalGrade'),chapterSelect=content.querySelector('#originalChapter');
       function updateChapters(){
@@ -2511,11 +2518,22 @@ async function renderQuiz(){
       gradeSelect.onchange=updateChapters;
       updateChapters();
       content.querySelector('#quizBack').onclick=chooseGrade;
-      content.querySelector('form').onsubmit=event=>{
+      const form=content.querySelector('form');
+      const button=form.querySelector('button');
+      const status=form.querySelector('output');
+      void loadOriginalQuiz().catch(()=>{});
+      form.onsubmit=async event=>{
         event.preventDefault();
+        if(button.disabled)return;
+        button.disabled=true;
         const [chosenGrade,chosenChapter]=chapterSelect.value.split(':').map(Number);
         const selectedGrade=chosenGrade||Number(gradeSelect.value);
-        start(originalQuiz.filter(item=>(!selectedGrade||item.grade===selectedGrade)&&(!chapterSelect.value||item.chapter===chosenChapter)));
+        try{
+          if(!window.herculesOriginalQuiz)status.textContent='問題を読み込み中…';
+          const originalQuiz=await loadOriginalQuiz();
+          if(form.isConnected)start(originalQuiz.filter(item=>(!selectedGrade||item.grade===selectedGrade)&&(!chosenChapter||item.chapter===chosenChapter)));
+        }catch(error){status.textContent=error.message;}
+        finally{button.disabled=false;}
       };
     }
     function chooseChapter(){
@@ -3410,8 +3428,17 @@ async function renderChat(){
   };
   setupChatActions();
   update();
-  await loadChat();
-  setInterval(()=>{if(!document.hidden)loadChat()},3000);
+  const box=document.getElementById('chatList');
+  chatMarkup='';
+  chatHolding=false;
+  if(Date.now()-chatLoadedAt<10000)renderChatItems(box);
+  void loadChat();
+  const poll=()=>{
+    if(!box.isConnected)return;
+    if(!document.hidden)void loadChat();
+    setTimeout(poll,3000);
+  };
+  setTimeout(poll,3000);
 }
 const chatDeleteTokens=new Map();
 const chatDeleteKey=id=>'hercules-chat-delete-'+id;
@@ -3471,26 +3498,29 @@ async function removeOwnChat(id){
     recentChat.delete(id);
     chatItems=chatItems.filter(item=>item.id!==id);
     status.textContent='削除しました。';
-    if(document.activeElement?.dataset.chatDelete===String(id))document.getElementById('chatMessage').focus();
+    if(document.activeElement?.dataset.chatDelete===String(id))document.getElementById('chatMessage')?.focus();
     await loadChat();
   }catch(error){status.textContent=error.message;}
   finally{chatRemoving=false;}
 }
-let chatLoading=false,chatHolding=false,chatSending=false,chatMarkup='',chatItems=[];
+let chatHolding=false,chatSending=false,chatMarkup='',chatItems=[],chatLoadedAt=0;
 const recentChat=new Map();
 async function loadChat(){
   const box=document.getElementById('chatList');
-  if(!box||chatLoading)return;
-  chatLoading=true;
+  if(!box)return;
   try{
-    chatItems=await readPageData('chat');
+    const items=await readPageData('chat');
+    if(!box.isConnected)return;
+    chatItems=items;
+    chatLoadedAt=Date.now();
     for(const item of chatItems)recentChat.delete(item.id);
     renderChatItems(box);
   }catch{
     if(!chatMarkup)box.innerHTML='<p class="hint">チャットを読み込めません。時間をおいて再読み込みしてください。</p>';
-  }finally{chatLoading=false;}
+  }
 }
 function renderChatItems(box){
+    if(!box?.isConnected)return;
     const items=[...chatItems,...recentChat.values()].sort((a,b)=>a.id-b.id);
     const markup=items.length?items.map(message=>{
       const own=Boolean(chatDeleteToken(message.id));
@@ -3542,16 +3572,43 @@ document.addEventListener('change',event=>{
   const input=event.target.closest('input[data-pin-event]');
   if(input)pinCountdown(Number(input.dataset.pinEvent),input.checked);
 });
-(async()=>{if(document.documentElement.hasAttribute('data-meeting-offline')){renderOfflineMeeting();return;}const path=pagePath().replace(/\/$/,'');const section=path.slice(7);if(path==='/admin'||(path.startsWith('/admin/')&&Object.hasOwn(adminPages,section)))admin(path==='/admin'?'':section);else if(path==='/chat')renderChat();else if(path==='/ikenbako')renderFeedback();else if(path==='/calendar')renderCalendar();else if(path==='/planet-calendar')renderPlanetCalendar();else if(path==='/members')renderMembers();else if(path==='/procedures')renderProcedures();else if(path==='/space-quiz')renderQuiz();else if(path==='/guide'||path==='/guide/home-screen'||(path.startsWith('/guide/home-screen/')&&(Object.hasOwn(guideDevices,path.slice('/guide/home-screen/'.length))||Object.hasOwn(homeScreenGuides,path.slice('/guide/home-screen/'.length)))))renderGuide(path);else if(path==='/inventory')renderInventory();else if(path==='/photos')renderPhotos();else if(path==='/records')renderRecords();else if(path==='/external-services')renderExternalServices();else{
+const publicRoutes=new Map([
+  ['/',renderHome],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
+  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/guide',()=>renderGuide('/guide')],
+  ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
+]);
+function publicPath(path){
+  const prefix='/HERCULES';
+  if(path!==prefix&&!path.startsWith(prefix+'/'))return '';
+  return path.slice(prefix.length).replace(/\/$/,'')||'/';
+}
+function openPublicRoute(path,focus=true){
+  closeModal();
+  document.getElementById('editor')?.close();
+  document.getElementById('siteMenu')?.close();
+  void publicRoutes.get(path)();
+  if(!focus)return;
+  if(!location.hash)window.scrollTo(0,0);
+  const heading=document.querySelector('#app h1');
+  heading?.setAttribute('tabindex','-1');
+  heading?.focus({preventScroll:true});
+}
+async function renderHome(){
+  document.title='ヘラクレス';
   const started=Date.now();
   const previous=recentPageData('home');
-  if(previous?.settings)data={...data,...previous.settings};
+  if(!settingsUpdated&&previous?.settings)data={...data,...previous.settings};
   if(Array.isArray(previous?.countdowns))countdowns=previous.countdowns;
   render();
+  const shell=document.getElementById('app').firstElementChild;
   updateAnnouncementBadge();
   const homeRequest=readPageData('home');
-  void loadNews();
-  void weather();
+  if(news.length)drawNews(false);
+  requestAnimationFrame(()=>{
+    if(!shell.isConnected)return;
+    void loadNews();
+    void weather();
+  });
   const loaded=await (async()=>{
     try {
       const snapshot=await homeRequest;
@@ -3559,16 +3616,18 @@ document.addEventListener('change',event=>{
       if(snapshot.settings){
         data={...data,...snapshot.settings};
         settingsUpdated=Date.now();
-        updateHomeDetails();
-        updateAnnouncementBadge();
-        if(!Array.isArray(snapshot.countdowns))void loadCountdowns().then(()=>updateHomeDetails());
+        if(shell.isConnected){
+          updateHomeDetails();
+          updateAnnouncementBadge();
+        }
+        if(!Array.isArray(snapshot.countdowns))void loadCountdowns().then(()=>{if(shell.isConnected)updateHomeDetails();});
         return true;
       }
     }catch{}
     const [settingsLoaded]=await Promise.all([loadSettings(),loadCountdowns()]);
     return settingsLoaded;
   })();
-  if(!document.getElementById('homeMeeting'))return;
+  if(!shell.isConnected||!document.getElementById('homeMeeting'))return;
   updateHomeDetails();
   updateAnnouncementBadge();
   if(new URLSearchParams(location.search).get('notice')==='announcement')void openAnnouncement();
@@ -3577,7 +3636,25 @@ document.addEventListener('change',event=>{
     if(loaded)void show('meeting',started);
     else if(isWebApp())renderOfflineMeeting();
   }
-}})();
+}
+function initializePage(){
+  if(document.documentElement.hasAttribute('data-meeting-offline')){renderOfflineMeeting();return;}
+  const path=pagePath().replace(/\/$/,'')||'/';
+  const section=path.slice(7);
+  if(path==='/admin'||(path.startsWith('/admin/')&&Object.hasOwn(adminPages,section))){admin(path==='/admin'?'':section);return;}
+  if(publicRoutes.has(path)){
+    history.replaceState({herculesPublic:true},'');
+    openPublicRoute(path,false);
+    return;
+  }
+  if(path==='/calendar')void renderCalendar();
+  else if(path==='/planet-calendar')renderPlanetCalendar();
+  else if(path==='/records')void renderRecords();
+  else if(path==='/guide/home-screen'||(path.startsWith('/guide/home-screen/')&&
+    [guideDevices,homeScreenGuides].some(guides=>Object.hasOwn(guides,path.slice('/guide/home-screen/'.length)))))renderGuide(path);
+  else void renderHome();
+}
+initializePage();
 setInterval(()=>{
   if(document.getElementById('countRows')){
     if(countdowns.some(event=>Boolean(event.expired)!==eventExpired(event)))loadCountdowns().then(drawCountdownAdmin);
@@ -3595,7 +3672,10 @@ const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'proced
 function prefetchMenuPage(event){
   const link=event.target.closest('.menu-drawer a[href]');
   if(!link||/^\/admin(?:\/|$)/.test(pagePath()))return;
-  const path=menuPageApis[new URL(link.href).pathname.replace(/\/$/,'')];
+  const pathname=new URL(link.href).pathname.replace(/\/$/,'');
+  if(pathname==='/HERCULES/photos')void firstGalleryPage().result.catch(()=>{});
+  if(pathname==='/HERCULES/space-quiz'&&!recentPageData('space-quiz'))void loadBaseQuiz().catch(()=>{});
+  const path=menuPageApis[pathname];
   if(path&&!recentPageData(path))void readPageData(path).catch(()=>{});
 }
 document.addEventListener('pointerdown',prefetchMenuPage,{passive:true});
