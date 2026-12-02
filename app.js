@@ -15,6 +15,17 @@ function currentAdminToken(){
     Number(adminToken.split('.')[0])*1000<=Date.now()))setAdminToken('');
   return adminToken;
 }
+const featureStyles=document.createElement('style');
+featureStyles.textContent=`
+.menu-drawer nav :is(a, summary){font-size:1rem;font-weight:700}
+.menu-drawer nav .line-icon{width:22px;height:22px;flex:0 0 22px}
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.stats-grid section,.stats-grid li button,.faculty-count>span{min-width:0;overflow-wrap:anywhere}
+.stats-grid li strong,.faculty-count strong{flex:none;float:none}
+.stats-grid summary .faculty-count{display:inline-grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;vertical-align:top;width:calc(100% - 20px)}
+#galleryDeletionRequest[hidden]{display:none}
+`;
+document.head.append(featureStyles);
 const sitesOrigin = 'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site';
 async function pagesFetch(input, options = {}) {
   const url = new URL(input,location.href);
@@ -55,6 +66,7 @@ function bindPagesLogin(form, onSuccess) {
         headers:{'Content-Type':'application/json'},body:JSON.stringify({phrase})
       });
       const value=await response.json();
+      if([401,403].includes(response.status)){status.textContent='認証できませんでした。';field.focus();return;}
       if(!response.ok)throw Error(value.error||'認証できませんでした。');
       if(!adminTokenPattern.test(value.token||''))throw Error('認証結果を確認できませんでした。');
       setAdminToken(value.token);
@@ -141,7 +153,7 @@ function displayDate(value){
   return Number.isNaN(date.getTime())?'':dateFormat.format(date);
 }
 function displayTimestamp(value){
-  const date=new Date(String(value).replace(' ','T')+'Z');
+  const date=new Date(String(value).includes('T')?value:String(value).replace(' ','T')+'Z');
   return Number.isNaN(date.getTime())?'':displayDate(date)+' '+timeFormat.format(date);
 }
 function countdownIcon(value){return value==='⭐'?'star':Object.hasOwn(paths,value)?value:'calendar'}
@@ -253,6 +265,10 @@ async function show(id,settingsReadBefore){
   if(id==='weather')void weather(true);
   if(id==='moon')void loadSkyTimes();
   if(id==='news')drawNews(true);
+  if(id==='about'||id==='meeting'){
+    const loaded=await loadSettings();
+    if(loaded&&body.isConnected&&modal.classList.contains('show'))body.innerHTML=detail[1]();
+  }
   if(id==='meeting'&&isWebApp()){
     if(settingsReadBefore===undefined){
       const started=Date.now();
@@ -273,11 +289,19 @@ function closeModal(){
 }
 document.getElementById('modal').onclick=event=>{if(event.target.id==='modal')closeModal()};
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeModal()});
-async function loadSettings(){
+let settingsRequest, settingsUpdated=0;
+function loadSettings(){
+  if(settingsRequest)return settingsRequest;
+  if(Date.now()-settingsUpdated<5000)return Promise.resolve(true);
+  settingsRequest=fetchSettings().finally(()=>{settingsRequest=null;});
+  return settingsRequest;
+}
+async function fetchSettings(){
   try{
     const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/settings');
     if(!response.ok)return false;
     data={...data,...await response.json()};
+    settingsUpdated=Date.now();
     updateAnnouncementBadge();
     return true;
   }catch{return false}
@@ -819,6 +843,7 @@ function recordActions(edit,remove,id){
 }
 async function loadProcedureAdmin(){
   const node=document.getElementById('procedureRows');
+  const finish=timeStatus(content,'読み込み中…');
   try{
     const {items}=await api('procedures');
     adminProcedures=items;
@@ -994,7 +1019,7 @@ async function openAnnouncement(){
   const dialog=document.getElementById('siteAnnouncement');
   if(!dialog||dialog.open)return;
   const message=document.getElementById('siteAnnouncementText');
-  message.textContent='読み込み中…';
+  message.textContent=data.announcement?.trim()||(settingsUpdated?'現在、お知らせはありません。':'読み込み中…');
   dialog.showModal();
   const started=Date.now();
   const loaded=await loadSettings();
@@ -1011,12 +1036,11 @@ document.addEventListener('click',event=>{
 const menuSections=[
   {path:'/'},
   {label:'活動・予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
-  {label:'部内交流',icon:'chat',paths:['/chat','/ikenbako']},
-  {path:'/photos'},
-  {label:'学習・クイズ・資料',icon:'star',paths:['/space-quiz','/external-services']},
   {label:'部の情報・手続き',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
-  {path:'/guide'},
-  {path:'/admin'}
+  {path:'/photos'},
+  {label:'部内交流',icon:'chat',paths:['/chat','/ikenbako']},
+  {label:'学習・クイズ',icon:'star',paths:['/space-quiz']},
+  {label:'その他',icon:'link',paths:['/external-services','/guide','/admin']}
 ];
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
@@ -1194,7 +1218,10 @@ function setupNotificationControls(){
       const registration=await webAppWorker();
       manager=registration.pushManager;
       subscription=await manager.getSubscription();
-      if(subscription)await preferences();
+      if(subscription){
+        refresh();
+        await preferences();
+      }
       if(!subscription){
         const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/key');
         if(!response.ok)throw new Error('Push key unavailable');
@@ -1379,7 +1406,7 @@ function photoGallery(manage=false){
     <div id="galleryList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px"></div>
     <button class="secondary" id="galleryMore" type="button" hidden>もっと見る</button>
     <dialog id="galleryViewer" class="ops-card edit-dialog" aria-label="拡大写真" style="width:min(92vw,960px);max-width:92vw">
-      <div class="ops-toolbar"><a id="galleryOriginal" class="secondary" download>元ファイルを保存</a><div style="display:grid;gap:6px;justify-items:center"><form method="dialog"><button class="secondary" type="submit">閉じる</button></form><a id="galleryDeletionRequest" href="#galleryRequestStatus" style="font-size:.8rem;color:#345d83;text-underline-offset:3px">削除申請</a></div></div>
+      <div class="ops-toolbar"><a id="galleryOriginal" class="secondary" download>元ファイルを保存</a><div style="display:grid;gap:6px;justify-items:center"><form method="dialog"><button class="secondary" type="submit">閉じる</button></form><a ${manage?'hidden':''} id="galleryDeletionRequest" href="#galleryRequestStatus" style="font-size:.8rem;color:#345d83;text-underline-offset:3px">削除申請</a></div></div>
       <p id="galleryRequestStatus" class="hint" role="status" hidden></p>
       <p id="gallerySavedAt" class="hint" style="font-size:.78rem"></p>
       <p id="galleryViewerStatus" class="hint" role="status" hidden></p>
@@ -1840,12 +1867,17 @@ function initPhotoGallery(manage=false){
     const requestDialog=byId('galleryRequestListDialog'), requestsList=byId('galleryRequestsList');
     const requestsStatus=byId('galleryRequestsStatus'), requestMore=byId('galleryRequestsMore');
     let cursor=null, revision=0;
+    const requestsPath='photos?deletionRequests=1';
+    let prefetched=api(requestsPath).then(page=>({page,at:Date.now()})).catch(()=>null);
     async function refreshRequests(append=false){
       const request=++revision;
       requestMore.disabled=true;
       requestsStatus.textContent='削除申請を読み込み中…';
       try{
-        const page=await api('photos?deletionRequests=1'+(append&&cursor?'&before='+cursor:''));
+        const preload=!append&&prefetched;
+        if(preload)prefetched=null;
+        const ready=preload?await preload:null;
+        const page=ready&&Date.now()-ready.at<5000?ready.page:await api(requestsPath+(append&&cursor?'&before='+cursor:''));
         if(request!==revision||!requestDialog.open)return;
         if(!append){
           releaseGalleryImages(requestsList);
@@ -2174,16 +2206,48 @@ function facultyFor(row){
   const matches=Object.entries(facultyCatalog).filter(([,names])=>names.includes(row.name));
   return matches.length===1?matches[0][0]:'学部未分類';
 }
+function intakeYear(value){
+  const match=String(value??'').normalize('NFKC').trim().match(/^(\d{4})(?:年度?|[/-]\d{1,2}(?:[/-]\d{1,2})?)?$/);
+  return match?Number(match[1]):null;
+}
+const japanAcademicDate=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'numeric',timeZone:'Asia/Tokyo'});
+function academicYear(now=new Date()){
+  const parts=japanAcademicDate.formatToParts(now);
+  return Number(parts.find(part=>part.type==='year').value)-(Number(parts.find(part=>part.type==='month').value)<4?1:0);
+}
+function eligibleMemberRow(row,year){
+  const start=intakeYear(row.intakeStart)??-Infinity;
+  const end=intakeYear(row.intakeEnd)??Infinity;
+  if(!Number.isFinite(start)&&!Number.isFinite(end))return row;
+  const hidden={male:null,female:null,count:null};
+  const grades=(row.grades??[]).map(grade=>{
+    const bachelor=grade.name.match(/^B([1-9]\d*)$/);
+    const entry=bachelor?year-Number(bachelor[1])+1:year;
+    return entry>=start&&entry<=end?grade:{...grade,...hidden};
+  });
+  if(!grades.length)return year<start||year-3>end?{...row,...hidden}:row;
+  const eligible=grades.filter(grade=>grade.count!==null);
+  const totals=eligible.length?Object.fromEntries(Object.keys(hidden).map(key=>[
+    key,eligible.every(grade=>Number.isSafeInteger(grade[key]))?eligible.reduce((sum,grade)=>sum+grade[key],0):null
+  ])):hidden;
+  return {...row,...totals,grades};
+}
+function sharedIntake(items,key){
+  const first=items[0]?.[key];
+  const year=intakeYear(first);
+  return year!==null&&items.every(row=>intakeYear(row[key])===year)?first:undefined;
+}
 async function renderMembers(){
   const content=featurePage('部員統計');
   const draw=({total=null,faculties:facultyStats=[],departments=[],grades=[],cohorts=[]}={},message='')=>{
-    const count=value=>value===null?'—':value;
+    const yearNow=academicYear();
+    const count=value=>value==null?'-':value+' 名';
     const rows=(items,format)=>items.map(({name,count})=>`<li><span>${esc(name)}</span><strong>${format(count)}</strong></li>`).join('');
     const faculties=new Map();
     for(const row of departments){
       const name=facultyFor(row);
       if(!faculties.has(name))faculties.set(name,[]);
-      faculties.get(name).push(row);
+      faculties.get(name).push(eligibleMemberRow(row,yearNow));
     }
     if(!departments.length){
       for(const [name,items] of Object.entries(facultyCatalog))faculties.set(name,items.map(name=>({name,count:null})));
@@ -2193,18 +2257,31 @@ async function renderMembers(){
     for(const row of facultyStats)if(!faculties.has(row.name))faculties.set(row.name,[]);
     const facultyRows=Array.from(faculties,([name,items])=>{
       const stats=facultyStats.find(row=>row.name===name);
-      const facultyTotal=total===null?null:stats?.count??items.reduce((sum,row)=>sum+row.count,0);
-      const id=addDetail({...stats,name,count:facultyTotal});
-      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail({...row,isDepartment:true})}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join('');
-      return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem">${esc(name)} <strong>${count(facultyTotal)} 名</strong></summary><ul>${listed}</ul></details>
+      const intakeStart=sharedIntake(items,'intakeStart'),intakeEnd=sharedIntake(items,'intakeEnd');
+      const numbers=items.filter(row=>Number.isSafeInteger(row.count));
+      const facultyTotal=total===null?null:items.length?(numbers.length?numbers.reduce((sum,row)=>sum+row.count,0):null):stats?.count??null;
+      let detail=eligibleMemberRow({...stats,name,count:facultyTotal,intakeStart,intakeEnd},yearNow);
+      if(items.some(row=>row.intakeStart||row.intakeEnd)){
+        const aggregate=rows=>Object.fromEntries(['count','male','female'].map(key=>{
+          const eligible=rows.filter(row=>Number.isSafeInteger(row[key]));
+          return [key,eligible.length?eligible.reduce((sum,row)=>sum+row[key],0):null];
+        }));
+        detail={...detail,...aggregate(items),grades:(stats?.grades??[]).map(grade=>{
+          const group=items.flatMap(row=>row.grades?.filter(item=>item.name===grade.name)??[]);
+          return group.length?{name:grade.name,...aggregate(group)}:grade;
+        })};
+      }
+      const id=addDetail(detail);
+      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail({...row,isDepartment:true})}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)}</strong></li>`).join('');
+      return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem"><span class="faculty-count"><span>${esc(name)}</span><strong>${count(facultyTotal)}</strong></span></summary><ul>${listed}</ul></details>
         <button class="secondary" type="button" aria-label="${esc(name)}の詳細" data-member-detail="${id}" style="position:absolute;inset-block-start:8px;inset-inline-end:0;padding:6px 9px">詳細</button></div>`;
     }).join('');
     const countsSection=(title,items,emptyNames,hasDetails=false)=>{
       const values=items.length?items:emptyNames.map(name=>({name,count:null}));
-      const listed=hasDetails&&items.length?items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)} 名</strong></li>`).join(''):rows(values,value=>count(value)+' 名');
+      const listed=hasDetails&&items.length?items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)}</strong></li>`).join(''):rows(values,count);
       return `<section><h2>${title}</h2><ul>${listed}</ul></section>`;
     };
-    content.innerHTML=`<h1>総部員数 <span>${count(total)} 名</span></h1><div class="stats-grid">
+    content.innerHTML=`<h1>総部員数 <span>${count(total)}</span></h1><div class="stats-grid">
       <section><h2>学部学科別</h2>${facultyRows}</section>
       ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'],true)}
       ${countsSection('回生別',cohorts,['一回生','二回生','三回生','四回生','五回生','六回生'])}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
@@ -2223,23 +2300,23 @@ async function renderMembers(){
       const members=row.male+row.female;
       const share=members>0?(100*row.male/members):0;
       const ratio=members>0?`男性 ${share.toFixed(1)}% ／ 女性 ${(100-share).toFixed(1)}%`:'割合を計算できる人数がありません。';
-      body.innerHTML=`<p>合計 <strong>${count(row.count)} 名</strong></p>${hasGender?`
+      body.innerHTML=`<p>合計 <strong>${count(row.count)}</strong></p>${hasGender?`
         ${members>0?`<div aria-hidden="true" style="width:min(100%,170px);aspect-ratio:1;margin:16px auto;border-radius:50%;background:conic-gradient(#3e6aa2 0% ${share}%, #a45276 ${share}% 100%)"></div>`:''}
         <p style="text-align:center"><strong>${ratio}</strong></p>
         <ul style="list-style:none;padding:0"><li><span aria-hidden="true" style="color:#3e6aa2">●</span> 男性 <strong>${row.male} 名</strong></li>
         <li><span aria-hidden="true" style="color:#a45276">●</span> 女性 <strong>${row.female} 名</strong></li></ul>`:
-        '<p class="hint">この区分の男女別人数は未登録です。</p>'}`;
-      if(row.isDepartment){
+        row.count===null&&row.grades?.length?'<p>男女比　-</p><p>男性　- ／ 女性　-</p>':'<p class="hint">この区分の男女別人数は未登録です。</p>'}`;
+      if(row.intakeStart||row.intakeEnd||row.predecessor){
         const year=value=>/^[０-９0-9]{4}$/.test(value??'')?value+'年度':value;
         const facts=[['受入開始',year(row.intakeStart)],['受入終了',year(row.intakeEnd)],['学科前身',row.predecessor]];
-        const entries=facts.map(([label,value])=>`<dt style="color:var(--muted)">${label}</dt><dd style="margin:0;white-space:pre-line">${esc(value||'—')}</dd>`).join('');
-        body.insertAdjacentHTML('beforeend',`<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:18px 0">${entries}</dl>`);
+        const entries=facts.filter(([,value])=>value&& !/^[-－—]+$/.test(value.trim())).map(([label,value])=>`<dt style="color:var(--muted)">${label}</dt><dd style="margin:0;white-space:pre-line">${esc(value)}</dd>`).join('');
+        if(entries)body.insertAdjacentHTML('beforeend',`<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:18px 0">${entries}</dl>`);
       }
       if(row.grades?.length){
-        const format=(number,total)=>total>0?`${number}名（${(100*number/total).toFixed(1)}%）`:`${number}名`;
-        const grades=row.grades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td></tr>`).join('');
+        const format=(number,total)=>number==null?'-':total>0?`${number}名（${(100*number/total).toFixed(1)}%）`:`${number}名`;
+        const grades=row.grades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td><td>${count(grade.count)}</td></tr>`).join('');
         body.insertAdjacentHTML('beforeend',`<section style="margin-top:18px"><h3>学年別の男女比</h3><div style="overflow-x:auto"><table style="width:100%;text-align:center;border-spacing:6px 9px">
-          <thead><tr><th scope="col">学年</th><th scope="col">男性</th><th scope="col">女性</th></tr></thead><tbody>${grades}</tbody></table></div></section>`);
+          <thead><tr><th scope="col">学年</th><th scope="col">男性</th><th scope="col">女性</th><th scope="col">合計</th></tr></thead><tbody>${grades}</tbody></table></div></section>`);
       }
       if(!dialog.open)dialog.showModal();
     };
@@ -2252,6 +2329,14 @@ async function renderMembers(){
     if(result.maintenance){content.innerHTML='<h1>部員統計</h1><p>現在メンテナンス中です。時間をおいて再度ご確認ください。</p>';return}
     if(result.configured)draw(result);
   }catch{draw(undefined,'部員数を取得できませんでした。')}
+}
+function timeStatus(node,label){
+  const started=performance.now();
+  const elapsed=()=>((performance.now()-started)/1000).toFixed(1)+' 秒';
+  const tick=()=>{node.textContent=label+'　'+elapsed();};
+  tick();
+  const interval=setInterval(tick,100);
+  return ()=>{clearInterval(interval);return elapsed();};
 }
 async function renderProcedures(){
   document.title='手続き・書類 | ヘラクレス';
@@ -2270,6 +2355,7 @@ async function renderProcedures(){
     content.innerHTML=`<section class="ops-card"><h2>手続き</h2><div class="procedure-items">${cards(forms.length?forms:[fallback],'回答する')}</div></section>
       <section class="ops-card"><h2>書類</h2><div class="procedure-items">${cards(docs,'書類を開く')||'<p class="hint">掲載中の書類はありません。</p>'}</div></section>`;
   }catch{content.textContent='手続きや書類を読み込めませんでした。再読み込みしてください。'}
+  finally{finish();}
 }
 const quizGrades=[
   ['天文宇宙博士',['','観測','理論','宇宙開発','天文学その他','天文時事','関連分野']],
@@ -2313,7 +2399,8 @@ async function renderQuiz(){
   const content=featurePage('天文宇宙検定クイズ');
   const title='<div class="quiz-heading"><h1>天文宇宙検定クイズ</h1><button class="secondary quiz-info-button" type="button" data-action="quiz-info" aria-label="天文宇宙検定の試験情報" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span></button></div>';
   try{
-    const {questions:bank,unavailable}=await api('space-quiz').catch(()=>({questions:[],unavailable:true}));
+    let bank=[],unavailable=false,loading=true;
+    const bankRequest=api('space-quiz').catch(()=>({questions:[],unavailable:true}));
     let questions=[],index=0,score=0,grade=0,answered=0,skipped=0;
     const chapterResults=new Map();
     function start(pool){
@@ -2325,7 +2412,7 @@ async function renderQuiz(){
     function chooseGrade(){
       content.innerHTML=title+'<div class="feature-stack quiz-groups"><section class="ops-card"><h2>過去問</h2>'+quizGrades.map(([name],i)=>{
         const count=bank.filter(item=>item.grade===i+1).length;
-        return `<p><button type="button" class="secondary" data-grade="${i+1}" ${count?'':'disabled'}>${i+1}級　${name}　${count?count+'問':'Coming Soon'}</button></p>`;
+        return `<p><button type="button" class="secondary" data-grade="${i+1}" ${count?'':'disabled'}>${i+1}級　${name}　${count?count+'問':loading?'読み込み中…':'Coming Soon'}</button></p>`;
       }).join('')+(unavailable?'<p class="hint">一部の問題シートを読み込めませんでした。</p>':'')+'</section><section class="ops-card"><h2>オリジナル問題</h2><p><button type="button" class="secondary" id="quizOriginal">Chat GPT</button></p></section></div>';
       content.querySelector('#quizOriginal').onclick=()=>{
         chooseOriginal();
@@ -2387,7 +2474,7 @@ async function renderQuiz(){
       if(!item){result();return}
       content.innerHTML=title+`<p class="hint">${index+1} / ${questions.length} 問　${grade?item.grade+'級　'+item.chapter+'章':'オリジナル問題　'+item.chapter+'章'}${item.year?'　'+esc(item.year):''}</p><form class="quiz-form">
         <fieldset><legend>${grade?'':`<span class="quiz-level">${item.grade}級レベル（目安）</span>`}${esc(item.question)}</legend>${item.image?`<p><a href="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" target="_blank" rel="noopener"><img src="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" alt="問題の図版と選択肢（タップで拡大）" style="display:block;max-width:100%;height:auto"></a></p>`:''}${item.choices.map((choice,i)=>`<label><input type="radio" name="choice" value="${i}" required> <span>${esc(choice)}</span></label>`).join('')}</fieldset>
-        <div class="feature-links"><button class="primary" type="submit">回答する</button>${grade?'':'<button type="button" class="secondary" id="quizSkip">スキップ</button>'}</div></form><div id="quizResult" role="status"></div><button type="button" class="secondary" id="quizNext" hidden>${index+1===questions.length?'結果を見る':'次の問題'}</button>
+        <div class="feature-links"><button class="primary" type="submit">回答する</button>${grade?'':'<button type="button" class="secondary" id="quizSkip">スキップ</button>'}</div></form><div id="quizResult" role="status"></div><button type="button" class="primary" id="quizNext" hidden>${index+1===questions.length?'結果を見る':'次の問題'}</button>
         <div class="feature-links quiz-actions"><button type="button" class="secondary" id="quizFinish">ここまでで終了する</button></div>`;
       const form=content.querySelector('form'),next=content.querySelector('#quizNext');
       const skip=content.querySelector('#quizSkip');
@@ -2420,6 +2507,12 @@ async function renderQuiz(){
       next.onclick=()=>{index++;draw()};
     }
     chooseGrade();
+    void bankRequest.then(result=>{
+      bank=result.questions;
+      unavailable=result.unavailable;
+      loading=false;
+      if(content.querySelector('.quiz-groups'))chooseGrade();
+    });
   }catch{content.innerHTML=title+'<p>問題を読み込めませんでした。時間をおいて再読み込みしてください。</p>'}
 }
 const inventoryPlaceOptions = `<option value="津田沼 部室">津田沼 部室</option>
@@ -2793,6 +2886,7 @@ function initInventory(manage=false){
     }
   }
   async function refresh(message=''){
+    const finish=timeStatus(status,'読み込み中…');
     try {
       items=await api('inventory');
       const tags=[...new Set(items.flatMap(tagsOf))].sort((a,b)=>a.localeCompare(b,'ja'));
@@ -2824,7 +2918,7 @@ function initInventory(manage=false){
       announce(message,Boolean(message));
     } catch(error) {
       announce([message,error.message].filter(Boolean).join(' '));
-    }
+    }finally{finish();}
   }
   byId('inventoryOpenSearch').onclick=()=>{
     search.value=conditions.query;
@@ -3171,7 +3265,23 @@ function renderComingSoon(title){
   document.title=title+' | ヘラクレス';
   document.getElementById('app').innerHTML=`<div class="shell coming-shell">${siteHeader()}<div class="coming-page"><img class="coming-sky" src="/HERCULES/hercules-coming-sky.webp" alt=""><main class="coming-content"><h1>${esc(title)}</h1><svg class="coming-wordmark" viewBox="0 0 330 69" role="img" aria-label="Coming Soon" lang="en"><path fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" d="M32 16C16 6 5 20 6 35s13 23 26 14 M61 38c0-10-5-15-12-14s-11 7-11 15 4 14 11 14 12-6 12-15Z M70 52l1-27m0 10c4-14 16-15 17 0v17m0-17c4-14 17-15 18 0l1 17 M118 26l-1 26m1-38v1 M130 52l1-27m0 10c5-15 19-15 19 0l1 17 M182 28c-13-11-24 0-23 12 1 15 15 16 23 4m0-17v23c0 13-10 18-21 13 M227 15c-15-9-26 2-22 11 3 7 20 7 22 16 3 13-15 15-25 8 M259 38c0-9-5-15-12-14s-12 7-12 15 5 14 12 14 12-6 12-15Z M289 38c0-10-6-15-12-14s-11 7-11 15 4 14 11 14 12-6 12-15Z M300 52l1-27m0 10c5-15 20-15 21 0l1 17"/></svg></main></div></div>`;
 }
-async function sendFeedback(e){e.preventDefault();let status=document.getElementById('feedbackStatus'),message=document.getElementById('feedbackMessage').value.trim();status.textContent='送信中…';try{let r=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({category:document.getElementById('feedbackCategory').value,message})}),x=await r.json();if(!r.ok)throw Error(x.error||'送信できませんでした');document.getElementById('feedbackMessage').value='';status.textContent='送信しました。ありがとうございます。'}catch(err){status.textContent=err.message}}
+async function sendFeedback(event){
+  event.preventDefault();
+  const submit=event.currentTarget.querySelector('button[type=submit]');
+  if(submit.disabled)return;
+  const status=document.getElementById('feedbackStatus');
+  const input=document.getElementById('feedbackMessage');
+  const original=input.value;
+  const category=document.getElementById('feedbackCategory').value;
+  submit.disabled=true;
+  const finish=timeStatus(status,'送信中…');
+  try{
+    await api('feedback','POST',{category,message:original.trim()});
+    if(input.value===original)input.value='';
+    status.textContent='送信しました。ありがとうございます。（'+finish()+'）';
+  }catch(error){status.textContent=error.message+'（'+finish()+'）';}
+  finally{submit.disabled=false;}
+}
 async function renderFeedback(){document.title='意見箱 | ヘラクレス';document.getElementById('app').innerHTML=`<div class="shell">${siteHeader()}<main class="chat-wrap"><section class="feedback"><h1>意見箱</h1><p class="hint">ページへの要望や気づいた点を匿名で送れます。個人情報は入力しないでください。</p><form id="feedbackForm"><div class="field"><label for="feedbackCategory">カテゴリー</label><select id="feedbackCategory"><option>改善の提案</option><option>不具合の報告</option><option>掲載情報の修正</option><option>その他</option></select></div><div class="field"><span id="feedbackMessageHeading">意見内容（1,000字以内）</span><textarea id="feedbackMessage" aria-labelledby="feedbackMessageHeading" maxlength="1000" required></textarea></div><button class="primary" type="submit">意見を送る</button><span id="feedbackStatus" class="hint" aria-live="polite"></span></form></section></main></div>`;document.getElementById('feedbackForm').onsubmit=sendFeedback;
 }
 let nickname='';
@@ -3267,13 +3377,16 @@ async function removeOwnChat(id){
     if(!response.ok)throw new Error((await response.json()).error||'削除できませんでした。');
     chatDeleteTokens.delete(id);
     try{localStorage.removeItem(chatDeleteKey(id))}catch{}
+    recentChat.delete(id);
+    chatItems=chatItems.filter(item=>item.id!==id);
     status.textContent='削除しました。';
     if(document.activeElement?.dataset.chatDelete===String(id))document.getElementById('chatMessage').focus();
     await loadChat();
   }catch(error){status.textContent=error.message;}
   finally{chatRemoving=false;}
 }
-let chatLoading=false,chatHolding=false,chatSending=false,chatMarkup='';
+let chatLoading=false,chatHolding=false,chatSending=false,chatMarkup='',chatItems=[];
+const recentChat=new Map();
 async function loadChat(){
   const box=document.getElementById('chatList');
   if(!box||chatLoading)return;
@@ -3281,7 +3394,15 @@ async function loadChat(){
   try{
     const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{cache:'no-store'});
     if(!response.ok)throw new Error('Chat unavailable');
-    const items=await response.json();
+    chatItems=await response.json();
+    for(const item of chatItems)recentChat.delete(item.id);
+    renderChatItems(box);
+  }catch{
+    if(!chatMarkup)box.innerHTML='<p class="hint">チャットを読み込めません。時間をおいて再読み込みしてください。</p>';
+  }finally{chatLoading=false;}
+}
+function renderChatItems(box){
+    const items=[...chatItems,...recentChat.values()].sort((a,b)=>a.id-b.id);
     const markup=items.length?items.map(message=>{
       const own=Boolean(chatDeleteToken(message.id));
       return `<div class="chat-msg"${own?` data-own-chat="${message.id}"`:''}><b>${esc(message.nickname||'名前なし')}</b><br>${esc(message.message)}<span class="chat-time">${displayTimestamp(message.created_at)}</span>${own?`<button class="secondary chat-delete-access" type="button" data-chat-delete="${message.id}">この投稿を削除</button>`:''}</div>`;
@@ -3290,9 +3411,6 @@ async function loadChat(){
     const nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;
     box.innerHTML=chatMarkup=markup;
     if(nearBottom)box.scrollTop=box.scrollHeight;
-  }catch{
-    if(!chatMarkup)box.innerHTML='<p class="hint">チャットを読み込めません。時間をおいて再読み込みしてください。</p>';
-  }finally{chatLoading=false;}
 }
 async function sendChat(event){
   event.preventDefault();
@@ -3300,9 +3418,10 @@ async function sendChat(event){
   const original=input.value, message=original.trim();
   if(chatSending||!message||!nickname)return;
   chatSending=true;
-  status.textContent='送信中…';
+  const finish=timeStatus(status,'送信中…');
+  const sentNickname=nickname;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,nickname})});
+    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,nickname:sentNickname})});
     const result=await response.json();
     if(!response.ok)throw new Error(result.error||'送信できませんでした。');
     if(Number.isSafeInteger(result.id)&&result.deleteToken){
@@ -3310,9 +3429,12 @@ async function sendChat(event){
       try{localStorage.setItem(chatDeleteKey(result.id),result.deleteToken)}catch{}
     }
     if(input.value===original)input.value='';
-    status.textContent='送信しました。';
-    await loadChat();
-  }catch(error){status.textContent=error.message;}
+    if(Number.isSafeInteger(result.id)){
+      recentChat.set(result.id,{id:result.id,message,nickname:sentNickname,created_at:result.created_at||new Date().toISOString()});
+      renderChatItems(document.getElementById('chatList'));
+    }
+    status.textContent='送信しました。（'+finish()+'）';
+  }catch(error){status.textContent=error.message+'（'+finish()+'）';}
   finally{chatSending=false;}
 }
 document.addEventListener('click',event=>{
@@ -3343,7 +3465,14 @@ document.addEventListener('change',event=>{
       if(!response.ok)throw Error('Homepage request failed');
       const snapshot=await response.json();
       if(Array.isArray(snapshot.countdowns))countdowns=snapshot.countdowns;
-      if(snapshot.settings){data={...data,...snapshot.settings};if(!Array.isArray(snapshot.countdowns))await loadCountdowns();return true;}
+      if(snapshot.settings){
+        data={...data,...snapshot.settings};
+        settingsUpdated=Date.now();
+        updateHomeDetails();
+        updateAnnouncementBadge();
+        if(!Array.isArray(snapshot.countdowns))void loadCountdowns().then(()=>updateHomeDetails());
+        return true;
+      }
     }catch{}
     const [settingsLoaded]=await Promise.all([loadSettings(),loadCountdowns()]);
     return settingsLoaded;
