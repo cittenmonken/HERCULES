@@ -27,13 +27,44 @@ featureStyles.textContent=`
 `;
 document.head.append(featureStyles);
 const sitesOrigin = 'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site';
+const publicPageReads=new Map([
+  ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
+  ['space-quiz',120],['chat',0]
+]);
+const publicPageRequests=new Map();
+const snapshotKey=path=>'hercules-read-v2:'+path;
+function recentPageData(path){
+  const ttl=publicPageReads.get(path);
+  if(!ttl||/^\/admin(?:\/|$)/.test(pagePath()))return;
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(snapshotKey(path)));
+    if(saved&&Date.now()-saved.at<ttl*1000)return saved.value;
+    if(saved)sessionStorage.removeItem(snapshotKey(path));
+  }catch{}
+}
+function readPageData(path){
+  if(publicPageRequests.has(path))return publicPageRequests.get(path);
+  const request=api(path).then(value=>{
+    if(publicPageReads.get(path)&&!/^\/admin(?:\/|$)/.test(pagePath())&&
+      !(path==='home'&&!value.settings)&&!(path==='space-quiz'&&value.unavailable)){
+      try{sessionStorage.setItem(snapshotKey(path),JSON.stringify({at:Date.now(),value}));}catch{}
+    }
+    return value;
+  }).finally(()=>publicPageRequests.delete(path));
+  publicPageRequests.set(path,request);
+  return request;
+}
 async function pagesFetch(input, options = {}) {
   const url = new URL(input,location.href);
   if (url.origin !== sitesOrigin || !url.pathname.startsWith('/api/')) return fetch(input,options);
   const headers = new Headers(options.headers);
   const token=/^\/admin(?:\/|$)/.test(pagePath())?currentAdminToken():'';
   if(token)headers.set('Authorization','Bearer '+token);
-  const response=await fetch(input,{...options,headers,credentials:'omit',redirect:'error'});
+  const credentials=url.origin===location.origin?'omit':'same-origin';
+  const response=await fetch(input,{...options,headers,credentials,redirect:'error'});
+  if(response.ok&&options.method&&options.method!=='GET'&&url.pathname.startsWith('/api/inventory')){
+    try{sessionStorage.removeItem(snapshotKey('inventory'));}catch{}
+  }
   if(response.status===401&&token&&token===verifiedAdminToken&&token===adminToken){
     setAdminToken('');
     const route=pagePath().match(/^\/admin(?:\/([^/]+))?\/?$/);
@@ -114,6 +145,19 @@ document.addEventListener('click', event=>{
     window.scrollTo(0,0);
     return;
   }
+  if(url.origin===location.origin&&/^\/HERCULES\/guide\/?$/.test(url.pathname)&&
+      !link.hasAttribute('download')&&!/^\/admin(?:\/|$)/.test(pagePath())){
+    if(/^\/guide\/?$/.test(pagePath())&&location.hash===url.hash)return;
+    event.preventDefault();
+    history.pushState(null,'',url);
+    document.getElementById('siteMenu')?.close();
+    window.scrollTo(0,0);
+    renderGuide('/guide');
+    const heading=document.querySelector('#guideContent h1');
+    heading?.setAttribute('tabindex','-1');
+    heading?.focus({preventScroll:true});
+    return;
+  }
   const route=url.pathname.match(/^\/HERCULES\/admin(?:\/([^/]+))?\/?$/);
   if(!route||url.origin!==location.origin||route[1]&&!Object.hasOwn(adminPages,route[1]))return;
   event.preventDefault();
@@ -123,6 +167,7 @@ document.addEventListener('click', event=>{
 window.addEventListener('popstate',()=>{
   const route=pagePath().match(/^\/admin(?:\/([^/]+))?\/?$/);
   if(route&&(!route[1]||Object.hasOwn(adminPages,route[1])))admin(route[1]||'');
+  else if(/^\/guide\/?$/.test(pagePath()))renderGuide('/guide');
   else location.reload();
 });
 
@@ -298,9 +343,10 @@ function loadSettings(){
 }
 async function fetchSettings(){
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/settings');
-    if(!response.ok)return false;
-    data={...data,...await response.json()};
+    const home=publicPageRequests.get('home');
+    const settings=/^\/admin(?:\/|$)/.test(pagePath())?await api('settings'):
+      (await home?.catch(()=>null))?.settings??await readPageData('settings');
+    data={...data,...settings};
     settingsUpdated=Date.now();
     updateAnnouncementBadge();
     return true;
@@ -1019,7 +1065,9 @@ async function openAnnouncement(){
   const dialog=document.getElementById('siteAnnouncement');
   if(!dialog||dialog.open)return;
   const message=document.getElementById('siteAnnouncementText');
-  message.textContent=data.announcement?.trim()||(settingsUpdated?'現在、お知らせはありません。':'読み込み中…');
+  const previous=recentPageData('settings')??recentPageData('home')?.settings;
+  if(!settingsUpdated&&previous)data={...data,...previous};
+  message.textContent=data.announcement?.trim()||(settingsUpdated||previous?'現在、お知らせはありません。':'読み込み中…');
   dialog.showModal();
   const started=Date.now();
   const loaded=await loadSettings();
@@ -1323,6 +1371,7 @@ function renderGuide(path){
   document.title=(path==='/guide'?'利用ガイド':'ホーム画面に追加')+' | ヘラクレス';
   document.getElementById('app').innerHTML=`<div class="shell">${siteHeader()}<section class="chat-wrap guide-layout" id="guideContent"></section></div>`;
   const content=document.getElementById('guideContent');
+  updateAnnouncementBadge();
   if(path==='/guide'){
     content.innerHTML=`<h1>利用ガイド</h1><div class="feature-stack">
       <section class="guide-section"><h2>ホーム画面に追加</h2>${installed?'<p>追加済み</p>':`<p>ヘラクレスをホーム画面のアイコンから開けるようにします。</p><a class="primary" href="${base}">追加手順を見る →</a>`}</section>
@@ -2321,14 +2370,23 @@ async function renderMembers(){
       if(!dialog.open)dialog.showModal();
     };
   };
-  draw();
+  const display=result=>{
+    if(result?.maintenance){
+      content.innerHTML='<h1>部員統計</h1><p>現在メンテナンス中です。時間をおいて再度ご確認ください。</p>';
+      return;
+    }
+    draw(result?.configured?result:undefined);
+  };
+  const previous=recentPageData('members');
+  display(previous);
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/members');
-    if(!response.ok)throw Error();
-    const result=await response.json();
-    if(result.maintenance){content.innerHTML='<h1>部員統計</h1><p>現在メンテナンス中です。時間をおいて再度ご確認ください。</p>';return}
-    if(result.configured)draw(result);
-  }catch{draw(undefined,'部員数を取得できませんでした。')}
+    const result=await readPageData('members');
+    if(JSON.stringify(previous)!==JSON.stringify(result)){
+      const detail=content.querySelector('#memberDetail[open]');
+      if(detail&&!result.maintenance)detail.addEventListener('close',()=>display(result),{once:true});
+      else display(result);
+    }
+  }catch{if(!previous)draw(undefined,'部員数を取得できませんでした。');}
 }
 function timeStatus(node,label){
   const started=performance.now();
@@ -2349,13 +2407,20 @@ async function renderProcedures(){
       ${item.url?`<a class="primary form-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${lineIcon('procedures')} ブラウザで開く ↗</a>`:`<button class="primary form-link" disabled>${label}</button>`}
     </article>`;
   }).join('');
-  try{
-    const {items}=await api('procedures');
+  const draw=({items})=>{
     const forms=items.filter(item=>item.kind!=='document'),docs=items.filter(item=>item.kind==='document');
     content.innerHTML=`<section class="ops-card"><h2>手続き</h2><div class="procedure-items">${cards(forms.length?forms:[fallback],'回答する')}</div></section>
       <section class="ops-card"><h2>書類</h2><div class="procedure-items">${cards(docs,'書類を開く')||'<p class="hint">掲載中の書類はありません。</p>'}</div></section>`;
-  }catch{content.textContent='手続きや書類を読み込めませんでした。再読み込みしてください。'}
-  finally{finish();}
+  };
+  const previous=recentPageData('procedures');
+  const finish=previous?null:timeStatus(content,'読み込み中…');
+  if(previous)draw(previous);
+  try{
+    const result=await readPageData('procedures');
+    if(JSON.stringify(previous)!==JSON.stringify(result))draw(result);
+  }catch{
+    if(!previous)content.textContent='手続きや書類を読み込めませんでした。再読み込みしてください。';
+  }finally{finish?.();}
 }
 const quizGrades=[
   ['天文宇宙博士',['','観測','理論','宇宙開発','天文学その他','天文時事','関連分野']],
@@ -2399,8 +2464,18 @@ async function renderQuiz(){
   const content=featurePage('天文宇宙検定クイズ');
   const title='<div class="quiz-heading"><h1>天文宇宙検定クイズ</h1><button class="secondary quiz-info-button" type="button" data-action="quiz-info" aria-label="天文宇宙検定の試験情報" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span></button></div>';
   try{
-    let bank=[],unavailable=false,loading=true;
-    const bankRequest=api('space-quiz').catch(()=>({questions:[],unavailable:true}));
+    const previous=recentPageData('space-quiz');
+    let bank=previous?.questions??[],unavailable=false,loading=!previous;
+    const bankRequest=readPageData('space-quiz');
+    if(!previous)void fetch('/HERCULES/quiz-exam20-20261202.json').then(response=>{
+      if(!response.ok)throw Error('Quiz unavailable');
+      return response.json();
+    }).then(questions=>{
+      if(!bank.length){
+        bank=questions;
+        if(content.querySelector('.quiz-groups'))chooseGrade();
+      }
+    }).catch(()=>{});
     let questions=[],index=0,score=0,grade=0,answered=0,skipped=0;
     const chapterResults=new Map();
     function start(pool){
@@ -2476,6 +2551,12 @@ async function renderQuiz(){
         <fieldset><legend>${grade?'':`<span class="quiz-level">${item.grade}級レベル（目安）</span>`}${esc(item.question)}</legend>${item.image?`<p><a href="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" target="_blank" rel="noopener"><img src="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" alt="問題の図版と選択肢（タップで拡大）" style="display:block;max-width:100%;height:auto"></a></p>`:''}${item.choices.map((choice,i)=>`<label><input type="radio" name="choice" value="${i}" required> <span>${esc(choice)}</span></label>`).join('')}</fieldset>
         <div class="feature-links"><button class="primary" type="submit">回答する</button>${grade?'':'<button type="button" class="secondary" id="quizSkip">スキップ</button>'}</div></form><div id="quizResult" role="status"></div><button type="button" class="primary" id="quizNext" hidden>${index+1===questions.length?'結果を見る':'次の問題'}</button>
         <div class="feature-links quiz-actions"><button type="button" class="secondary" id="quizFinish">ここまでで終了する</button></div>`;
+      const followingImage=questions[index+1]?.image;
+      if(followingImage?.startsWith('/quiz/')){
+        const preload=new Image();
+        preload.fetchPriority='low';
+        preload.src=sitesOrigin+followingImage;
+      }
       const form=content.querySelector('form'),next=content.querySelector('#quizNext');
       const skip=content.querySelector('#quizSkip');
       function reveal(selection){
@@ -2510,6 +2591,10 @@ async function renderQuiz(){
     void bankRequest.then(result=>{
       bank=result.questions;
       unavailable=result.unavailable;
+      loading=false;
+      if(content.querySelector('.quiz-groups'))chooseGrade();
+    },()=>{
+      unavailable=true;
       loading=false;
       if(content.querySelector('.quiz-groups'))chooseGrade();
     });
@@ -2885,10 +2970,8 @@ function initInventory(manage=false){
       rows.append(card);
     }
   }
-  async function refresh(message=''){
-    const finish=timeStatus(status,'読み込み中…');
-    try {
-      items=await api('inventory');
+  function populateInventory(result){
+      items=result;
       const tags=[...new Set(items.flatMap(tagsOf))].sort((a,b)=>a.localeCompare(b,'ja'));
       tagOptions?.replaceChildren();
       for (const tag of manage?tags:[]) {
@@ -2915,10 +2998,18 @@ function initInventory(manage=false){
         whereFilter.add(option);
       }
       draw();
+  }
+  async function refresh(message=''){
+    const previous=items===null&&!manage?recentPageData('inventory'):undefined;
+    const finish=previous?null:timeStatus(status,'読み込み中…');
+    if(previous)populateInventory(previous);
+    try {
+      const result=manage||message?await api('inventory'):await readPageData('inventory');
+      if(JSON.stringify(previous)!==JSON.stringify(result))populateInventory(result);
       announce(message,Boolean(message));
     } catch(error) {
       announce([message,error.message].filter(Boolean).join(' '));
-    }finally{finish();}
+    }finally{finish?.();}
   }
   byId('inventoryOpenSearch').onclick=()=>{
     search.value=conditions.query;
@@ -3392,9 +3483,7 @@ async function loadChat(){
   if(!box||chatLoading)return;
   chatLoading=true;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{cache:'no-store'});
-    if(!response.ok)throw new Error('Chat unavailable');
-    chatItems=await response.json();
+    chatItems=await readPageData('chat');
     for(const item of chatItems)recentChat.delete(item.id);
     renderChatItems(box);
   }catch{
@@ -3421,7 +3510,7 @@ async function sendChat(event){
   const finish=timeStatus(status,'送信中…');
   const sentNickname=nickname;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,nickname:sentNickname})});
+    const response=await pagesFetch(sitesOrigin+'/api/chat',{method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},body:JSON.stringify({message,nickname:sentNickname})});
     const result=await response.json();
     if(!response.ok)throw new Error(result.error||'送信できませんでした。');
     if(Number.isSafeInteger(result.id)&&result.deleteToken){
@@ -3455,15 +3544,17 @@ document.addEventListener('change',event=>{
 });
 (async()=>{if(document.documentElement.hasAttribute('data-meeting-offline')){renderOfflineMeeting();return;}const path=pagePath().replace(/\/$/,'');const section=path.slice(7);if(path==='/admin'||(path.startsWith('/admin/')&&Object.hasOwn(adminPages,section)))admin(path==='/admin'?'':section);else if(path==='/chat')renderChat();else if(path==='/ikenbako')renderFeedback();else if(path==='/calendar')renderCalendar();else if(path==='/planet-calendar')renderPlanetCalendar();else if(path==='/members')renderMembers();else if(path==='/procedures')renderProcedures();else if(path==='/space-quiz')renderQuiz();else if(path==='/guide'||path==='/guide/home-screen'||(path.startsWith('/guide/home-screen/')&&(Object.hasOwn(guideDevices,path.slice('/guide/home-screen/'.length))||Object.hasOwn(homeScreenGuides,path.slice('/guide/home-screen/'.length)))))renderGuide(path);else if(path==='/inventory')renderInventory();else if(path==='/photos')renderPhotos();else if(path==='/records')renderRecords();else if(path==='/external-services')renderExternalServices();else{
   const started=Date.now();
+  const previous=recentPageData('home');
+  if(previous?.settings)data={...data,...previous.settings};
+  if(Array.isArray(previous?.countdowns))countdowns=previous.countdowns;
   render();
-  const homeRequest=pagesFetch(sitesOrigin+'/api/home',{priority:'high'});
+  updateAnnouncementBadge();
+  const homeRequest=readPageData('home');
   void loadNews();
   void weather();
   const loaded=await (async()=>{
     try {
-      const response=await homeRequest;
-      if(!response.ok)throw Error('Homepage request failed');
-      const snapshot=await response.json();
+      const snapshot=await homeRequest;
       if(Array.isArray(snapshot.countdowns))countdowns=snapshot.countdowns;
       if(snapshot.settings){
         data={...data,...snapshot.settings};
@@ -3499,6 +3590,19 @@ setInterval(()=>{
   document.querySelectorAll('[data-meeting-status]').forEach(node=>{node.innerHTML=meetingBadge()});
 },30000);
 if(isWebApp()&&!document.documentElement.hasAttribute('data-meeting-offline'))void webAppWorker().catch(()=>{});
+const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
+  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat'};
+function prefetchMenuPage(event){
+  const link=event.target.closest('.menu-drawer a[href]');
+  if(!link||/^\/admin(?:\/|$)/.test(pagePath()))return;
+  const path=menuPageApis[new URL(link.href).pathname.replace(/\/$/,'')];
+  if(path&&!recentPageData(path))void readPageData(path).catch(()=>{});
+}
+document.addEventListener('pointerdown',prefetchMenuPage,{passive:true});
+document.addEventListener('focusin',prefetchMenuPage);
+document.addEventListener('pointerdown',event=>{
+  if(event.target.closest('[data-open-announcement]'))void loadSettings();
+},{passive:true});
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&document.getElementById('unreadNoticeCount'))void noticeCount('count-notices');
 });
