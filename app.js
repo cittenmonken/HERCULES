@@ -33,13 +33,15 @@ const publicPageReads=new Map([
 ]);
 const publicPageRequests=new Map();
 const snapshotKey=path=>'hercules-read-v2:'+path;
+const pageSnapshotStorage=path=>path==='home'||path==='settings'?localStorage:sessionStorage;
 function recentPageData(path){
   const ttl=publicPageReads.get(path);
   if(!ttl||/^\/admin(?:\/|$)/.test(pagePath()))return;
   try{
-    const saved=JSON.parse(sessionStorage.getItem(snapshotKey(path)));
+    const storage=pageSnapshotStorage(path);
+    const saved=JSON.parse(storage.getItem(snapshotKey(path)));
     if(saved&&Date.now()-saved.at<ttl*1000)return saved.value;
-    if(saved)sessionStorage.removeItem(snapshotKey(path));
+    if(saved)storage.removeItem(snapshotKey(path));
   }catch{}
 }
 function readPageData(path){
@@ -47,7 +49,7 @@ function readPageData(path){
   const request=api(path).then(value=>{
     if(publicPageReads.get(path)&&!/^\/admin(?:\/|$)/.test(pagePath())&&
       !(path==='home'&&!value.settings)&&!(path==='space-quiz'&&value.unavailable)){
-      try{sessionStorage.setItem(snapshotKey(path),JSON.stringify({at:Date.now(),value}));}catch{}
+      try{pageSnapshotStorage(path).setItem(snapshotKey(path),JSON.stringify({at:Date.now(),value}));}catch{}
     }
     return value;
   }).finally(()=>publicPageRequests.delete(path));
@@ -3666,7 +3668,11 @@ setInterval(()=>{
   document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
   document.querySelectorAll('[data-meeting-status]').forEach(node=>{node.innerHTML=meetingBadge()});
 },30000);
-if(isWebApp()&&!document.documentElement.hasAttribute('data-meeting-offline'))void webAppWorker().catch(()=>{});
+if(!document.documentElement.hasAttribute('data-meeting-offline')){
+  const registerShell=()=>void webAppWorker().catch(()=>{});
+  if(isWebApp())registerShell();
+  else window.addEventListener('load',registerShell,{once:true});
+}
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
   '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat'};
 function prefetchMenuPage(event){

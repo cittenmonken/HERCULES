@@ -5,28 +5,85 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
+const shellCache='hercules-pages-shell-v1';
+const freshFor=30*1000;
+const serveLocallyFor=24*60*60*1000;
+const shellPaths=new Set(['','guide','members','procedures','inventory','space-quiz','chat','photos','ikenbako','external-services']
+  .map(path=>'/HERCULES/'+(path?path+'/':'')));
+const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp']);
+const shellAge=response=>response?Date.now()-Number(response.headers.get('x-hercules-shell-saved')):Infinity;
+function staticAsset(url){
+  return url.origin===self.location.origin&&(
+    (url.pathname==='/HERCULES/app.js'&&/^\?v=[a-zA-Z0-9-]+$/.test(url.search))||staticFiles.has(url.pathname));
+}
+async function cacheAsset(cache,request){
+  const hit=await cache.match(request);
+  if(hit)return hit;
+  const response=await fetch(request);
+  if(response.ok&&response.type==='basic')await cache.put(request,response.clone()).catch(()=>{});
+  return response;
+}
+async function saveShell(cache,url,response){
+  if(!response?.ok||response.type!=='basic'||response.redirected||
+     !response.headers.get('content-type')?.includes('text/html'))return;
+  const copy=response.clone();
+  const html=await copy.text();
+  const path=html.match(/<script[^>]+src="(\/HERCULES\/app\.js\?v=[a-zA-Z0-9-]+)"/)?.[1];
+  if(!path)return;
+  const script=new URL(path,url);
+  const ready=await cacheAsset(cache,new Request(script));
+  if(!ready.ok)return;
+  const headers=new Headers(copy.headers);
+  for(const name of ['content-length','content-encoding'])headers.delete(name);
+  headers.set('x-hercules-shell-saved',String(Date.now()));
+  await cache.put(url,new Response(html,{status:200,headers}));
+}
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
-    const cache=await caches.open(offlineCache);
-    await cache.add(new Request(offlinePage,{cache:'reload',credentials:'omit'}));
+    const offline=await caches.open(offlineCache);
+    await offline.add(new Request(offlinePage,{cache:'reload',credentials:'omit'}));
     await self.skipWaiting();
   })());
 });
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 
 self.addEventListener('fetch',event=>{
-  const url=new URL(event.request.url);
-  if(event.request.mode!=='navigate'||url.origin!==self.location.origin||
-    !['/HERCULES/','/HERCULES/guide',offlinePage].includes(url.pathname))return;
-  event.respondWith((async()=>{
-    try{return await fetch(event.request);}
-    catch{
-      const cache=await caches.open(offlineCache);
-      const saved=await cache.match(offlinePage);
-      if(!saved)return Response.error();
-      return new Response(saved.body,{headers:saved.headers});
-    }
-  })());
+  const request=event.request;
+  const url=new URL(request.url);
+  if(request.method!=='GET'||url.origin!==self.location.origin)return;
+  if(staticAsset(url)){
+    event.respondWith(caches.open(shellCache).then(cache=>cacheAsset(cache,request)).catch(()=>fetch(request)));
+    return;
+  }
+  if(request.mode!=='navigate')return;
+  if(url.pathname.replace(/\/$/,'')===offlinePage){
+    event.respondWith(fetch(request).catch(async()=>{
+      const offline=await caches.open(offlineCache);
+      return (await offline.match(offlinePage))??Response.error();
+    }));
+    return;
+  }
+  if(!url.pathname.endsWith('/'))url.pathname+='/';
+  if(!shellPaths.has(url.pathname)||[...url.searchParams.keys()].some(key=>key!=='notice'))return;
+  url.search='';
+  const reload=['reload','no-cache'].includes(request.cache);
+  const cache=caches.open(shellCache);
+  const saved=cache.then(storage=>storage.match(url.href)).catch(()=>null);
+  const network=saved.then(hit=>!reload&&shellAge(hit)<freshFor?null:
+    fetch(new Request(url.href,{cache:'no-cache',credentials:'omit'})).catch(()=>null));
+  event.respondWith(saved.then(async hit=>{
+    if(!reload&&shellAge(hit)<serveLocallyFor)return hit;
+    const latest=await network;
+    if(latest?.ok)return latest;
+    if(hit)return hit;
+    if(latest)return latest;
+    if(!['/HERCULES/','/HERCULES/guide/'].includes(url.pathname))return Response.error();
+    const offline=await caches.open(offlineCache);
+    return (await offline.match(offlinePage))??Response.error();
+  }));
+  event.waitUntil(network.then(async response=>{
+    if(response?.ok)await saveShell(await cache,url.href,response);
+  }).catch(()=>{}));
 });
 
 function updateUnread(work){
