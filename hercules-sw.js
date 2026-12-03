@@ -10,18 +10,28 @@ const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
 const shellPaths=new Set(['','guide','members','procedures','inventory','space-quiz','chat','photos','ikenbako','external-services']
   .map(path=>'/HERCULES/'+(path?path+'/':'')));
-const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp']);
+const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp','/HERCULES/quiz-exam20-20261202.json']);
+const assetRequests=new Map();
 const shellAge=response=>response?Date.now()-Number(response.headers.get('x-hercules-shell-saved')):Infinity;
 function staticAsset(url){
   return url.origin===self.location.origin&&(
-    (url.pathname==='/HERCULES/app.js'&&/^\?v=[a-zA-Z0-9-]+$/.test(url.search))||staticFiles.has(url.pathname));
+    (/^\/HERCULES\/(?:app|quiz-bank)\.js$/.test(url.pathname)&&/^\?v=[a-zA-Z0-9-]+$/.test(url.search))||
+    (!url.search&&staticFiles.has(url.pathname)));
 }
-async function cacheAsset(cache,request){
-  const hit=await cache.match(request);
-  if(hit)return hit;
-  const response=await fetch(request);
-  if(response.ok&&response.type==='basic')await cache.put(request,response.clone()).catch(()=>{});
-  return response;
+function cacheAsset(cache,request){
+  const key=request.url;
+  let load=assetRequests.get(key);
+  if(!load){
+    load=(async()=>{
+      const hit=await cache.match(request);
+      if(hit)return hit;
+      const response=await fetch(request);
+      if(response.ok&&response.type==='basic')await cache.put(request,response.clone()).catch(()=>{});
+      return response;
+    })().finally(()=>assetRequests.delete(key));
+    assetRequests.set(key,load);
+  }
+  return load.then(response=>response.clone());
 }
 async function saveShell(cache,url,response){
   if(!response?.ok||response.type!=='basic'||response.redirected||

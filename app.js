@@ -32,6 +32,9 @@ const publicPageReads=new Map([
   ['space-quiz',120],['chat',0]
 ]);
 const publicPageRequests=new Map();
+const warmPageReads=new Map();
+const warmPageLifetime=2500;
+function isAdminPage(){return /^\/admin(?:\/|$)/.test(pagePath());}
 const snapshotKey=path=>'hercules-read-v2:'+path;
 const pageSnapshotStorage=path=>path==='home'||path==='settings'?localStorage:sessionStorage;
 function recentPageData(path){
@@ -45,16 +48,29 @@ function recentPageData(path){
   }catch{}
 }
 function readPageData(path){
+  if(isAdminPage())return api(path);
   if(publicPageRequests.has(path))return publicPageRequests.get(path);
+  const warm=warmPageReads.get(path);
+  if(warm&&Date.now()-warm.at<warmPageLifetime)return Promise.resolve(warm.value);
+  if(warm)warmPageReads.delete(path);
+  const started=performance.now();
   const request=api(path).then(value=>{
-    if(publicPageReads.get(path)&&!/^\/admin(?:\/|$)/.test(pagePath())&&
+    try{performance.measure('hercules:read:'+path,{start:started});}catch{}
+    if(publicPageRequests.get(path)===request&&publicPageReads.get(path)&&!isAdminPage()&&
       !(path==='home'&&!value.settings)&&!(path==='space-quiz'&&value.unavailable)){
-      try{pageSnapshotStorage(path).setItem(snapshotKey(path),JSON.stringify({at:Date.now(),value}));}catch{}
+      const at=Date.now();
+      warmPageReads.set(path,{at,value});
+      try{pageSnapshotStorage(path).setItem(snapshotKey(path),JSON.stringify({at,value}));}catch{}
     }
     return value;
-  }).finally(()=>publicPageRequests.delete(path));
+  }).finally(()=>{if(publicPageRequests.get(path)===request)publicPageRequests.delete(path);});
   publicPageRequests.set(path,request);
   return request;
+}
+function invalidatePageData(path){
+  publicPageRequests.delete(path);
+  warmPageReads.delete(path);
+  try{pageSnapshotStorage(path).removeItem(snapshotKey(path));}catch{}
 }
 async function pagesFetch(input, options = {}) {
   const url = new URL(input,location.href);
@@ -65,7 +81,7 @@ async function pagesFetch(input, options = {}) {
   const credentials=url.origin===location.origin?'omit':'same-origin';
   const response=await fetch(input,{...options,headers,credentials,redirect:'error'});
   if(response.ok&&options.method&&options.method!=='GET'&&url.pathname.startsWith('/api/inventory')){
-    try{sessionStorage.removeItem(snapshotKey('inventory'));}catch{}
+    invalidatePageData('inventory');
   }
   if(response.status===401&&token&&token===verifiedAdminToken&&token===adminToken){
     setAdminToken('');
@@ -336,11 +352,29 @@ function loadSettings(){
   settingsRequest=fetchSettings().finally(()=>{settingsRequest=null;});
   return settingsRequest;
 }
+function settingsWithoutHomeWait(home){
+  let timer;
+  const fromHome=home.then(value=>{
+    if(value?.settings)return value.settings;
+    throw Error('Home response has no settings');
+  });
+  const direct=new Promise((resolve,reject)=>{
+    let started=false;
+    const start=()=>{
+      if(started)return;
+      started=true;
+      readPageData('settings').then(resolve,reject);
+    };
+    timer=setTimeout(start,350);
+    void fromHome.catch(start);
+  });
+  return Promise.any([fromHome,direct]).finally(()=>clearTimeout(timer));
+}
 async function fetchSettings(){
   try{
     const home=publicPageRequests.get('home');
     const settings=/^\/admin(?:\/|$)/.test(pagePath())?await api('settings'):
-      (await home?.catch(()=>null))?.settings??await readPageData('settings');
+      home?await settingsWithoutHomeWait(home):await readPageData('settings');
     data={...data,...settings};
     settingsUpdated=Date.now();
     updateAnnouncementBadge();
@@ -2423,12 +2457,13 @@ const quizGrades=[
   ['星博士ジュニア',['宇宙にのりだそう','月と地球','太陽と地球','太陽系の世界','星座の世界','星と銀河の世界','天体観察入門']]
 ];
 let originalQuizRequest, baseQuizRequest;
+const quizBankVersion=document.currentScript?.src?.match(/(\?v=[a-zA-Z0-9-]+)$/)?.[1]||'';
 function loadOriginalQuiz(){
   if(window.herculesOriginalQuiz)return Promise.resolve(window.herculesOriginalQuiz);
   if(originalQuizRequest)return originalQuizRequest;
   originalQuizRequest=new Promise((resolve,reject)=>{
     const script=document.createElement('script');
-    script.src='/HERCULES/quiz-bank.js';
+    script.src='/HERCULES/quiz-bank.js'+quizBankVersion;
     script.onload=()=>window.herculesOriginalQuiz?resolve(window.herculesOriginalQuiz):reject(Error('問題を読み込めませんでした。'));
     script.onerror=()=>reject(Error('問題を読み込めませんでした。'));
     document.head.append(script);
@@ -3675,15 +3710,34 @@ if(!document.documentElement.hasAttribute('data-meeting-offline')){
 }
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
   '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat'};
-function prefetchMenuPage(event){
-  const link=event.target.closest('.menu-drawer a[href]');
-  if(!link||/^\/admin(?:\/|$)/.test(pagePath()))return;
+function warmMenuLink(link){
+  if(!link?.isConnected||isAdminPage())return;
   const pathname=new URL(link.href).pathname.replace(/\/$/,'');
   if(pathname==='/HERCULES/photos')void firstGalleryPage().result.catch(()=>{});
   if(pathname==='/HERCULES/space-quiz'&&!recentPageData('space-quiz'))void loadBaseQuiz().catch(()=>{});
   const path=menuPageApis[pathname];
   if(path&&!recentPageData(path))void readPageData(path).catch(()=>{});
 }
+function prefetchMenuPage(event){
+  warmMenuLink(event.target.closest('.menu-drawer a[href]'));
+}
+let menuHoverTimer,menuHoverLink;
+document.addEventListener('pointerover',event=>{
+  if(event.pointerType!=='mouse'||navigator.connection?.saveData)return;
+  const link=event.target.closest('.menu-drawer a[href]');
+  if(!link||link===menuHoverLink)return;
+  clearTimeout(menuHoverTimer);
+  menuHoverLink=link;
+  const path=menuPageApis[new URL(link.href).pathname.replace(/\/$/,'')];
+  if(['members','procedures','inventory','space-quiz'].includes(path)){
+    menuHoverTimer=setTimeout(()=>warmMenuLink(link),100);
+  }
+},{passive:true});
+document.addEventListener('pointerout',event=>{
+  if(!menuHoverLink||!menuHoverLink.contains(event.target)||menuHoverLink.contains(event.relatedTarget))return;
+  clearTimeout(menuHoverTimer);
+  menuHoverLink=null;
+},{passive:true});
 document.addEventListener('pointerdown',prefetchMenuPage,{passive:true});
 document.addEventListener('focusin',prefetchMenuPage);
 document.addEventListener('pointerdown',event=>{
