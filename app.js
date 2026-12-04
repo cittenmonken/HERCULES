@@ -26,7 +26,7 @@ featureStyles.textContent=`
 #galleryDeletionRequest[hidden]{display:none}
 `;
 document.head.append(featureStyles);
-const sitesOrigin = 'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site';
+const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
   ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
   ['space-quiz',120],['chat',0]
@@ -381,7 +381,7 @@ async function fetchSettings(){
     return true;
   }catch{return false}
 }
-async function loadNews(){try{let r=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/news');news=r.ok?await r.json():[]}catch{news=[]}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?18:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
+async function loadNews(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/news');news=r.ok?await r.json():[]}catch{news=[]}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?18:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
 async function weather(detail=false){try{let r=await pagesFetch('https://api.open-meteo.com/v1/forecast?latitude=35.665&longitude=140.012&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo');if(!r.ok)throw 0;let j=await r.json(),c=j.current,d=j.daily,t=`${wxLabel(c.weather_code)}　${Math.round(c.temperature_2m)}℃`;if(document.getElementById('wxText'))document.getElementById('wxText').textContent=t;if(document.getElementById('wxIcon'))document.getElementById('wxIcon').innerHTML=wxIcon(c.weather_code);if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').innerHTML=`<div class="weather-main"><span class="weather-big">${wxIcon(c.weather_code)}</span><div><b>${wxLabel(c.weather_code)}</b><strong>${Math.round(c.temperature_2m)}℃</strong><span>体感 ${Math.round(c.apparent_temperature)}℃</span></div></div><div class="weather-grid"><div><small>今日の最高 / 最低</small><b>${Math.round(d.temperature_2m_max[0])}℃ / ${Math.round(d.temperature_2m_min[0])}℃</b></div><div><small>湿度</small><b>${Math.round(c.relative_humidity_2m)}%</b></div><div><small>降水量</small><b>${c.precipitation} mm</b></div><div><small>風速</small><b>${c.wind_speed_10m} km/h</b></div></div><p class="hint">茜浜近隣地点の現在値　予報値（取得時刻 ${new Date(c.time).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}）</p>`}catch{if(document.getElementById('wxText'))document.getElementById('wxText').textContent='取得できません';if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').textContent='現在の天気を取得できません。'}}function wxIcon(c){return lineIcon(c===0?'sun':c>=51?'rain':'weather')}function wxLabel(c){if(c===0)return'快晴';if(c<=2)return'晴れ';if(c===3)return'くもり';if(c>=51&&c<=67||c>=80&&c<=82)return'雨';if(c>=71&&c<=77)return'雪';if(c>=95)return'雷雨';return'天気情報'}
 function weatherLinks(){
   const link=(name,url)=>`<a class="secondary" href="${url}" target="_blank" rel="noopener noreferrer">${name} ↗</a>`;
@@ -390,7 +390,7 @@ function weatherLinks(){
 }
 async function loadSkyTimes(node=document.getElementById('skyTimes'),date){
   let values={};
-  try{const response=await pagesFetch(date?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/sky?date='+encodeURIComponent(date):'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/sky');if(response.ok)values=await response.json()}catch{}
+  try{const response=await pagesFetch(date?'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/sky?date='+encodeURIComponent(date):'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/sky');if(response.ok)values=await response.json()}catch{}
   const labels={moonrise:'月の出',moonset:'月の入',sunrise:'日の出',sunset:'日の入'};
   node.innerHTML=Object.entries(labels).map(([key,label])=>`<div><small>${label}</small><b>${values[key]?timeFormat.format(new Date(values[key])):values[key]===null?'この日はなし':'取得できません'}</b></div>`).join('');
 }
@@ -795,7 +795,7 @@ function initAdmin(page){
     button.disabled=true;
     try{
       const body=Object.fromEntries([['meetingStatus','meetingStatusInput'],['meetingDate','meetingDateInput'],['location','locationInput'],['meeting','meetingInput']].map(([key,id])=>[key,document.getElementById(id).value]));
-      const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+      const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!response.ok)throw Error();
       data={...data,...body};
       document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
@@ -931,11 +931,11 @@ async function deleteProcedure(id){
   try{await api('procedures/'+id,'DELETE');await loadProcedureAdmin();output.textContent='削除しました。'}
   catch(error){output.textContent=error.message}
 }
-async function loadCountdowns(){try{let r=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/countdowns'+(document.getElementById('countRows')?'?scope=admin':''));if(r.ok)countdowns=await r.json()}catch{}}function drawCountdownAdmin(){let box=document.getElementById('countRows');if(!box)return;box.innerHTML=countdowns.length?countdowns.map(c=>`<article class="ops-post"><div class="ops-toolbar"><b>${lineIcon(countdownIcon(c.icon))} ${esc(c.title)}${eventExpired(c)?'　<span class="hint">期限切れ</span>':''}</b>${recordActions('editEvent','deleteCountdown',c.id)}</div><p class="hint">${eventDate(c)} ${esc(c.location)} ${esc(c.organizer)}</p><label class="hint"><input type="checkbox" ${c.pinned?'checked':''} data-pin-event="${c.id}"> ヘッダー固定</label></article>`).join(''):'<p class="hint">登録済みのイベントはありません。</p>'}async function pinCountdown(id,pinned){let r=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({pinned})});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='ヘッダー表示を更新しました。'}}async function deleteCountdown(id){if(!confirm('このイベントを削除しますか？'))return;let r=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'DELETE'});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='削除しました。'}}async function loadChatStatus(){
+async function loadCountdowns(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns'+(document.getElementById('countRows')?'?scope=admin':''));if(r.ok)countdowns=await r.json()}catch{}}function drawCountdownAdmin(){let box=document.getElementById('countRows');if(!box)return;box.innerHTML=countdowns.length?countdowns.map(c=>`<article class="ops-post"><div class="ops-toolbar"><b>${lineIcon(countdownIcon(c.icon))} ${esc(c.title)}${eventExpired(c)?'　<span class="hint">期限切れ</span>':''}</b>${recordActions('editEvent','deleteCountdown',c.id)}</div><p class="hint">${eventDate(c)} ${esc(c.location)} ${esc(c.organizer)}</p><label class="hint"><input type="checkbox" ${c.pinned?'checked':''} data-pin-event="${c.id}"> ヘッダー固定</label></article>`).join(''):'<p class="hint">登録済みのイベントはありません。</p>'}async function pinCountdown(id,pinned){let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({pinned})});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='ヘッダー表示を更新しました。'}}async function deleteCountdown(id){if(!confirm('このイベントを削除しますか？'))return;let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'DELETE'});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='削除しました。'}}async function loadChatStatus(){
   const input=document.getElementById('pauseChat');
   const status=document.getElementById('chatState');
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat-status',{cache:'no-store'});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat-status',{cache:'no-store'});
     if(!response.ok)throw Error();
     input.checked=(await response.json()).paused;
     input.disabled=false;
@@ -947,7 +947,7 @@ async function toggleChatPause(){
   const status=document.getElementById('chatState');
   input.disabled=true;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat-status',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({paused:input.checked})});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat-status',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({paused:input.checked})});
     if(!response.ok)throw Error();
     status.textContent=input.checked?'投稿停止中':'投稿受付中';
   }catch{input.checked=!input.checked;status.textContent='投稿受付の状態を変更できませんでした。'}
@@ -958,7 +958,7 @@ async function loadChatAdmin(){
   const refresh=document.getElementById('refreshChat');
   refresh.disabled=true;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat',{cache:'no-store'});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat',{cache:'no-store'});
     if(!response.ok)throw Error();
     const items=await response.json();
     rows.innerHTML=items.length?items.reverse().map(item=>`<article class="ops-post"><div class="ops-toolbar"><time class="hint">${displayTimestamp(item.created_at)}</time><button class="secondary" data-action="deleteChat" data-record="${item.id}">削除</button></div><p><b>${esc(item.nickname||"名前なし")}</b></p><p>${esc(item.message)}</p></article>`).join(''):'<p class="hint">チャット投稿はありません。</p>';
@@ -968,7 +968,7 @@ async function loadChatAdmin(){
 let feedbackItems=[];function viewFeedback(id){let x=feedbackItems.find(v=>v.id===id);if(!x)return;document.getElementById('modalContent').innerHTML=`<h2 id="modalTitle">${esc(x.category)}の意見</h2><div class="detail-box" style="white-space:pre-wrap">${esc(x.message)}</div><p class="hint">受信：${displayTimestamp(x.created_at)}</p>`;document.getElementById('modal').classList.add('show')}async function loadModeration(){
   const rows=document.getElementById('feedbackRows');
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/feedback');
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/feedback');
     if(!response.ok)throw Error();
     feedbackItems=await response.json();
     rows.innerHTML=feedbackItems.length?feedbackItems.map(item=>`<article class="ops-post"><div class="ops-toolbar"><b>${esc(item.category)}</b><time class="hint">${displayTimestamp(item.created_at)}</time></div><p>${esc(item.message)}</p><div class="ops-toolbar"><button class="secondary" data-action="viewFeedback" data-record="${item.id}">詳細</button><button class="secondary" data-action="deleteFeedback" data-record="${item.id}">削除</button></div></article>`).join(''):'<p class="hint">意見箱への投稿はありません。</p>';
@@ -977,7 +977,7 @@ let feedbackItems=[];function viewFeedback(id){let x=feedbackItems.find(v=>v.id=
 async function deleteFeedback(id){
   if(!confirm('この意見を削除しますか？'))return;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/feedback/'+id,{method:'DELETE'});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/feedback/'+id,{method:'DELETE'});
     if(!response.ok)throw Error();
     loadModeration();
   }catch{alert('削除できませんでした。')}
@@ -987,7 +987,7 @@ async function deleteChat(id,button){
   button.disabled=true;
   const status=document.getElementById('chatAction');
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE'});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE'});
     if(!response.ok)throw Error();
     status.textContent='投稿を削除しました。';
     await loadChatAdmin();
@@ -1262,10 +1262,10 @@ function setupNotificationControls(){
     const headers={'content-type':'application/json'};
     const registration=subscription.toJSON();
     const options={method:'POST',headers,body:JSON.stringify({...registration,categories})};
-    let response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/preferences',options);
+    let response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/preferences',options);
     if(response.status===404){
-      const recovered=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/subscription',{method:'POST',headers,body:JSON.stringify(registration)});
-      if(recovered.ok)response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/preferences',options);
+      const recovered=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/subscription',{method:'POST',headers,body:JSON.stringify(registration)});
+      if(recovered.ok)response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/preferences',options);
     }
     if(!response.ok)throw new Error('Preferences unavailable');
     const saved=await response.json();
@@ -1299,7 +1299,7 @@ function setupNotificationControls(){
         await preferences();
       }
       if(!subscription){
-        const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/key');
+        const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/key');
         if(!response.ok)throw new Error('Push key unavailable');
         const {publicKey}=await response.json();
         key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
@@ -1321,14 +1321,14 @@ function setupNotificationControls(){
         const old=subscription;
         if(!await old.unsubscribe()&&await manager.getSubscription())throw new Error('Unsubscribe failed');
         subscription=null;
-        void pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/subscription',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify(old)}).catch(()=>{});
+        void pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/subscription',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify(old)}).catch(()=>{});
         void noticeCount('read-notices',Date.now());
         await prepare();
         return;
       }
       const latest=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key});
       try{
-        const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/push/subscription',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(latest)});
+        const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/subscription',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(latest)});
         if(!response.ok)throw new Error('Registration failed');
       }catch(error){
         await latest.unsubscribe().catch(()=>{});
@@ -2098,7 +2098,7 @@ function initPhotoGallery(manage=false){
   void load();
 }
 function calendarLink(label){
-  return `<a class="secondary calendar-open" href="https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/calendar/file" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+  return `<a class="secondary calendar-open" href="https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
 }
 const calendarPdfLibrary='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 async function renderCalendar(){
@@ -2171,7 +2171,7 @@ async function initCalendarViewer(file){
     if(file.mimeType.startsWith('image/')){
       const img=new Image();
       img.alt='部活行事カレンダー';
-      img.src='https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/calendar/file';
+      img.src='https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file';
       await img.decode();
       baseWidth=img.naturalWidth;
       stage.replaceChildren(img);
@@ -2180,7 +2180,7 @@ async function initCalendarViewer(file){
       const lib=calendarPdfLibrary;
       const pdfjs=await import(lib+'legacy/build/pdf.mjs');
       pdfjs.GlobalWorkerOptions.workerSrc=lib+'legacy/build/pdf.worker.mjs';
-      const pdf=await pdfjs.getDocument({url:'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/calendar/file',cMapUrl:lib+'cmaps/',cMapPacked:true,standardFontDataUrl:lib+'standard_fonts/',isEvalSupported:false}).promise;
+      const pdf=await pdfjs.getDocument({url:'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file',cMapUrl:lib+'cmaps/',cMapPacked:true,standardFontDataUrl:lib+'standard_fonts/',isEvalSupported:false}).promise;
       const previous=document.getElementById('calendarPrevious');
       const next=document.getElementById('calendarNext');
       const pageOutput=document.getElementById('calendarPage');
@@ -2248,7 +2248,7 @@ function initCalendarAdmin(){
     if(file.size>5*1024*1024)throw Error('ファイルは5 MB以下にしてください。');
     remove.disabled=true;
     try{
-      const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/calendar',{method:'PUT',headers:{'x-calendar-filename':encodeURIComponent(file.name)},body:file});
+      const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar',{method:'PUT',headers:{'x-calendar-filename':encodeURIComponent(file.name)},body:file});
       const result=await response.json();
       if(!response.ok)throw Error(result.error||'登録できませんでした。');
       input.value='';
@@ -2603,7 +2603,7 @@ async function renderQuiz(){
       const item=questions[index];
       if(!item){result();return}
       content.innerHTML=title+`<p class="hint">${index+1} / ${questions.length} 問　${grade?item.grade+'級　'+item.chapter+'章':'オリジナル問題　'+item.chapter+'章'}${item.year?'　'+esc(item.year):''}</p><form class="quiz-form">
-        <fieldset><legend>${grade?'':`<span class="quiz-level">${item.grade}級レベル（目安）</span>`}${esc(item.question)}</legend>${item.image?`<p><a href="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" target="_blank" rel="noopener"><img src="${esc(item.image.startsWith('/quiz/')?'https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'+item.image:item.image)}" alt="問題の図版と選択肢（タップで拡大）" style="display:block;max-width:100%;height:auto"></a></p>`:''}${item.choices.map((choice,i)=>`<label><input type="radio" name="choice" value="${i}" required> <span>${esc(choice)}</span></label>`).join('')}</fieldset>
+        <fieldset><legend>${grade?'':`<span class="quiz-level">${item.grade}級レベル（目安）</span>`}${esc(item.question)}</legend>${item.image?`<p><a href="${esc(item.image.startsWith('/quiz/')?'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site'+item.image:item.image)}" target="_blank" rel="noopener"><img src="${esc(item.image.startsWith('/quiz/')?'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site'+item.image:item.image)}" alt="問題の図版と選択肢（タップで拡大）" style="display:block;max-width:100%;height:auto"></a></p>`:''}${item.choices.map((choice,i)=>`<label><input type="radio" name="choice" value="${i}" required> <span>${esc(choice)}</span></label>`).join('')}</fieldset>
         <div class="feature-links"><button class="primary" type="submit">回答する</button>${grade?'':'<button type="button" class="secondary" id="quizSkip">スキップ</button>'}</div></form><div id="quizResult" role="status"></div><button type="button" class="primary" id="quizNext" hidden>${index+1===questions.length?'結果を見る':'次の問題'}</button>
         <div class="feature-links quiz-actions"><button type="button" class="secondary" id="quizFinish">ここまでで終了する</button></div>`;
       const followingImage=questions[index+1]?.image;
@@ -3147,7 +3147,7 @@ function initInventory(manage=false){
     locationStatus.textContent='保存中…';
     try {
       const body=file?await prepareInventoryPhoto(file):null;
-      const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/inventory/'+item.id+'/quantity',{method:'PUT',headers,body});
+      const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/inventory/'+item.id+'/quantity',{method:'PUT',headers,body});
       if (response.status===409) {
         await refresh();
         const current = items.find(current=>current.id===changing);
@@ -3198,7 +3198,7 @@ function initInventory(manage=false){
       try {
         const file=!editing && byId('inventoryInitialPhoto').files[0];
         const body=file?await prepareInventoryPhoto(file):null;
-        const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/inventory'+(editing?'/'+editing:''),{method:editing?'PUT':'POST',headers,body});
+        const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/inventory'+(editing?'/'+editing:''),{method:editing?'PUT':'POST',headers,body});
         if (!response.ok) throw new Error((await response.json()).error || '保存できませんでした。');
         editDialog.close();
         conditions={query:'',category:'',tag:'',where:''};
@@ -3528,7 +3528,7 @@ async function removeOwnChat(id){
   const status=document.getElementById('chatStatus');
   chatRemoving=true;
   try{
-    const response=await pagesFetch('https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE',headers:{'x-chat-delete-token':token}});
+    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE',headers:{'x-chat-delete-token':token}});
     if(!response.ok)throw new Error((await response.json()).error||'削除できませんでした。');
     chatDeleteTokens.delete(id);
     try{localStorage.removeItem(chatDeleteKey(id))}catch{}
