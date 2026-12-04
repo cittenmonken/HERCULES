@@ -1,0 +1,41 @@
+name: Hercules API cutover check
+on:
+  push:
+    branches: [hercules-api-cutover-check]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm old origin hands off and the new route serves requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          old='https://tenmonken-infoweb-2026.rt-earth616.chatgpt.site'
+          gateway='https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site'
+          origin='Origin: https://cittenmonken.github.io'
+          status() { curl -sS -o /dev/null --max-time 20 --write-out '%{http_code}' -H "$origin" "$@"; }
+          previous=$(status "$old/api/chat-status?cutover=1")
+          echo "Existing chat status: $previous"
+          test "$previous" = 200
+          gateway_status=$(status "$gateway/api/chat-status")
+          for retry in 1 2 3; do
+            if [ "$gateway_status" = 200 ]; then break; fi
+            sleep 2
+            gateway_status=$(status "$gateway/api/chat-status")
+          done
+          echo "New chat status: $gateway_status"
+          test "$gateway_status" = 200
+          for endpoint in home inventory photos chat calendar news; do
+            code=$(status "$gateway/api/$endpoint")
+            echo "$endpoint: $code"
+            test "$code" = 200
+          done
+          code=$(status -X OPTIONS -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$gateway/_pages-admin-login")
+          echo "Login preflight: $code"
+          test "$code" = 204
+          code=$(status -H 'Authorization: Bearer 1000000000.00000000-0000-0000-0000-000000000000.0000000000000000000000000000000000000000000000000000000000000000' "$gateway/api/admin/session")
+          echo "Expired session rejection: $code"
+          test "$code" = 401
