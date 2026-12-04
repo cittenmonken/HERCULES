@@ -25,7 +25,23 @@ featureStyles.textContent=`
 .site-sticky .site-back [hidden]{display:none}
 #adminLogout{margin-inline-start:auto}
 html{scrollbar-gutter:stable}
-html:has(.menu-drawer[open]){overflow:hidden}
+html:has(dialog[open],.modal-backdrop.show),
+html:has(dialog[open],.modal-backdrop.show) body{overflow:hidden;overscroll-behavior:none}
+dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
+.announcement-trigger{position:relative}
+.announcement-count{
+  position:absolute;top:2px;right:2px;min-width:19px;height:19px;padding:0 3px;
+  border:1px solid white;border-radius:10px;background:#a5233d;color:#fff;
+  font-size:11px;font-weight:750;line-height:17px;text-align:center
+}
+.announcement-count[hidden]{display:none}
+.announcement-list{list-style:none;display:grid;gap:10px;padding:0;margin:14px 0}
+.announcement-list li{padding:12px;border:1px solid var(--line);border-inline-start-width:3px;border-radius:12px}
+.announcement-list li.is-unread{border-inline-start-color:#a5233d;background:#fff6f8}
+.announcement-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:.85rem}
+.announcement-unread{color:#931b34;font-weight:750}
+.announcement-message{margin:.4rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.announcement-list button{min-height:44px}
 .menu-drawer{
   --drawer-top:max(12px,env(safe-area-inset-top));
   --drawer-edge:max(12px,env(safe-area-inset-right));
@@ -868,7 +884,8 @@ function initAdmin(page){
       const announcement=input.value;
       await api('settings','PUT',{announcement});
       data={...data,announcement};
-      updateAnnouncementBadge();
+      await announcementRequest;
+      await loadAnnouncements(true);
     });
   }
   if(page==='records')initRecordsAdmin();
@@ -1173,41 +1190,92 @@ function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
+const announcementReadKey='hercules-announcements-read-v1';
+let announcementList=null,announcementRequest,announcementLoadedAt=0;
+const readAnnouncements=new Set();
+let legacyAnnouncementRead='';
+try{
+  const saved=JSON.parse(localStorage.getItem(announcementReadKey)||'[]');
+  if(Array.isArray(saved))for(const id of saved)if(Number.isSafeInteger(id))readAnnouncements.add(id);
+  legacyAnnouncementRead=localStorage.getItem('hercules-announcement-seen')||'';
+}catch{}
+const announcementIsRead=item=>readAnnouncements.has(item.id)||(item.id===0&&item.message===legacyAnnouncementRead.trim());
 function announcementMarkup(){
-  return `<button class="menu-trigger" type="button" data-open-announcement aria-label="運営のお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement" style="position:relative">
-    ${lineIcon('bell')}<span data-announcement-dot hidden aria-label="未読" style="position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:#b8314a"></span></button>
+  return `<button class="menu-trigger announcement-trigger" type="button" data-open-announcement aria-label="運営のお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement">
+    ${lineIcon('bell')}<span class="announcement-count" data-announcement-dot hidden aria-hidden="true"></span></button>
     <dialog class="ops-card edit-dialog" id="siteAnnouncement" aria-labelledby="siteAnnouncementTitle" style="width:min(90vw,520px)">
       <div class="ops-toolbar"><h2 id="siteAnnouncementTitle">運営のお知らせ</h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
-      <p class="meeting-notes" id="siteAnnouncementText" role="status"></p>
+      <p id="siteAnnouncementStatus" role="status"></p>
+      <ul class="announcement-list" id="siteAnnouncementList"></ul>
       <a class="secondary" href="/HERCULES/guide#herculesNotifications">通知設定</a>
     </dialog>`;
 }
 function updateAnnouncementBadge(){
-  const dot=document.querySelector('[data-announcement-dot]');
-  if(!dot)return;
-  let seen='';
-  try{seen=localStorage.getItem('hercules-announcement-seen')||'';}catch{}
-  dot.hidden=!data.announcement?.trim()||data.announcement===seen;
+  const count=announcementList?.filter(item=>!announcementIsRead(item)).length||0;
+  const badge=document.querySelector('[data-announcement-dot]');
+  if(!badge)return;
+  badge.hidden=count===0;
+  badge.textContent=count||'';
+  badge.closest('button').setAttribute('aria-label',count?`運営のお知らせ、未読${count}件`:'運営のお知らせ');
+}
+function renderAnnouncements(dialog,error=false){
+  const status=dialog.querySelector('#siteAnnouncementStatus');
+  const list=dialog.querySelector('#siteAnnouncementList');
+  const rows=announcementList||[];
+  status.textContent=error?'お知らせを更新できませんでした。':announcementList?(rows.length?'':'現在、お知らせはありません。'):'読み込み中…';
+  status.hidden=!status.textContent;
+  list.innerHTML=rows.map(item=>{
+    const read=announcementIsRead(item);
+    const date=item.createdAt?displayTimestamp(item.createdAt):'';
+    return `<li data-announcement-id="${item.id}" tabindex="-1"${read?'':' class="is-unread"'}>
+      <div class="announcement-meta">${read?'':'<span class="announcement-unread">未読</span>'}${date?`<span>${esc(date)}</span>`:''}</div>
+      <p class="announcement-message">${esc(item.message)}</p>
+      ${read?'':`<button class="secondary" type="button" data-announcement-read="${item.id}">既読にする</button>`}
+    </li>`;
+  }).join('');
+}
+async function loadAnnouncements(force=false){
+  if(announcementRequest)return announcementRequest;
+  if(!force&&Date.now()-announcementLoadedAt<20000)return true;
+  announcementRequest=(async()=>{
+    try{
+      const response=await fetch(sitesOrigin+'/api/announcements',{credentials:'omit',redirect:'error',cache:'no-store'});
+      if(!response.ok)return false;
+      const rows=await response.json();
+      if(!Array.isArray(rows))return false;
+      announcementList=rows.filter(item=>Number.isSafeInteger(item?.id)&&typeof item.message==='string');
+      announcementLoadedAt=Date.now();
+      updateAnnouncementBadge();
+      return true;
+    }catch{return false;}
+  })().finally(()=>{announcementRequest=null;});
+  return announcementRequest;
+}
+function refreshAnnouncementBadge(){
+  updateAnnouncementBadge();
+  if(document.querySelector('[data-announcement-dot]'))void loadAnnouncements();
 }
 async function openAnnouncement(){
   const dialog=document.getElementById('siteAnnouncement');
   if(!dialog||dialog.open)return;
-  const message=document.getElementById('siteAnnouncementText');
-  const previous=recentPageData('settings')??recentPageData('home')?.settings;
-  if(!settingsUpdated&&previous)data={...data,...previous};
-  message.textContent=data.announcement?.trim()||(settingsUpdated||previous?'現在、お知らせはありません。':'読み込み中…');
+  renderAnnouncements(dialog);
   dialog.showModal();
-  const started=Date.now();
-  const loaded=await loadSettings();
-  if(!dialog.open||!dialog.isConnected)return;
-  message.textContent=data.announcement?.trim()||(loaded?'現在、お知らせはありません。':'お知らせを取得できませんでした。');
-  if(!loaded)return;
-  try{localStorage.setItem('hercules-announcement-seen',data.announcement||'');}catch{}
-  updateAnnouncementBadge();
-  if(isWebApp())void noticeCount('read-notices',started,'announcement');
+  const loaded=await loadAnnouncements(true);
+  if(dialog.open&&dialog.isConnected)renderAnnouncements(dialog,!loaded);
 }
 document.addEventListener('click',event=>{
-  if(event.target.closest('[data-open-announcement]'))void openAnnouncement();
+  if(event.target.closest('[data-open-announcement]')){void openAnnouncement();return;}
+  const button=event.target.closest('[data-announcement-read]');
+  if(!button)return;
+  const id=Number(button.dataset.announcementRead);
+  if(!announcementList?.some(item=>item.id===id))return;
+  readAnnouncements.add(id);
+  try{localStorage.setItem(announcementReadKey,JSON.stringify([...readAnnouncements].slice(-100)));}catch{}
+  updateAnnouncementBadge();
+  const dialog=button.closest('dialog');
+  renderAnnouncements(dialog);
+  dialog.querySelector(`[data-announcement-id="${id}"]`)?.focus({preventScroll:true});
+  if(isWebApp()&&announcementList.every(announcementIsRead))void noticeCount('read-notices',announcementLoadedAt,'announcement');
 });
 const menuSections=[
   {path:'/'},
@@ -1261,6 +1329,10 @@ window.addEventListener('resize',()=>{
   const trigger=document.querySelector('[data-menu-open]');
   if(drawer?.open&&trigger)positionSiteMenu(drawer,trigger);
 });
+function setMenuGroup(button,expanded){
+  button.setAttribute('aria-expanded',String(expanded));
+  document.getElementById(button.getAttribute('aria-controls')).inert=!expanded;
+}
 function closeSiteMenu(drawer){
   if(!drawer?.open||drawer.classList.contains('is-closing'))return;
   drawer.classList.add('is-closing');
@@ -1297,8 +1369,11 @@ document.addEventListener('click',event=>{
   const toggle=event.target.closest('.menu-group-toggle');
   if(toggle){
     const expanded=toggle.getAttribute('aria-expanded')==='true';
-    toggle.setAttribute('aria-expanded',String(!expanded));
-    document.getElementById(toggle.getAttribute('aria-controls')).inert=expanded;
+    if(!expanded){
+      const previous=toggle.closest('nav').querySelector('.menu-group-toggle[aria-expanded="true"]');
+      if(previous)setMenuGroup(previous,false);
+    }
+    setMenuGroup(toggle,!expanded);
     return;
   }
   if(event.target.matches('.menu-drawer'))closeSiteMenu(event.target);
@@ -3761,6 +3836,7 @@ function openPublicRoute(path,focus=true){
   document.getElementById('editor')?.close();
   document.getElementById('siteMenu')?.close();
   void publicRoutes.get(path)();
+  refreshAnnouncementBadge();
   if(!focus)return;
   if(!location.hash)window.scrollTo(0,0);
   const heading=document.querySelector('#app h1');
@@ -3829,6 +3905,7 @@ function initializePage(){
   else void renderHome();
 }
 initializePage();
+refreshAnnouncementBadge();
 setInterval(()=>{
   if(document.getElementById('countRows')){
     if(countdowns.some(event=>Boolean(event.expired)!==eventExpired(event)))loadCountdowns().then(drawCountdownAdmin);
@@ -3878,10 +3955,12 @@ document.addEventListener('pointerout',event=>{
 document.addEventListener('pointerdown',prefetchMenuPage,{passive:true});
 document.addEventListener('focusin',prefetchMenuPage);
 document.addEventListener('pointerdown',event=>{
-  if(event.target.closest('[data-open-announcement]'))void loadSettings();
+  if(event.target.closest('[data-open-announcement]'))void loadAnnouncements();
 },{passive:true});
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&document.getElementById('unreadNoticeCount'))void noticeCount('count-notices');
+  if(document.hidden)return;
+  refreshAnnouncementBadge();
+  if(document.getElementById('unreadNoticeCount'))void noticeCount('count-notices');
 });
 standaloneMode.addEventListener('change',()=>{
   const path=pagePath().replace(/\/$/,'');
