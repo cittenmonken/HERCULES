@@ -59,10 +59,14 @@ html:has(.menu-drawer[open]){overflow:hidden}
   padding:10px 68px 12px 20px;background:#f9fcff;border-bottom:1px solid var(--line)
 }
 .menu-drawer-head h2{margin:0;font-size:1.125rem}
+.menu-trigger:is([data-menu-open],[data-menu-close]){
+  box-sizing:border-box;width:44px;height:44px;padding:0
+}
+.menu-trigger:is([data-menu-open],[data-menu-close]) .line-icon{
+  width:22px;height:22px
+}
 .menu-drawer .menu-dismiss{
-  position:absolute;top:var(--menu-clip-top);left:var(--menu-clip-left);z-index:2;
-  width:var(--menu-button-width);height:var(--menu-button-height);padding:0;
-  min-width:0;min-height:0
+  position:absolute;top:var(--menu-clip-top);left:var(--menu-clip-left);z-index:2
 }
 .menu-drawer nav{
   flex:1;min-height:0;display:grid;align-content:start;gap:4px;padding:12px 14px 20px;
@@ -1247,7 +1251,6 @@ function positionSiteMenu(drawer,trigger){
   drawer.style.setProperty('--menu-clip-left',`${left}px`);
   drawer.style.setProperty('--menu-clip-right',`${panel.right-button.right}px`);
   drawer.style.setProperty('--menu-clip-bottom',`${panel.bottom-button.bottom}px`);
-  drawer.style.setProperty('--menu-button-width',`${button.width}px`);
   drawer.style.setProperty('--menu-button-height',`${button.height}px`);
   const close=drawer.querySelector('[data-menu-close]');
   close.style.left=`${left-borderLeft}px`;
