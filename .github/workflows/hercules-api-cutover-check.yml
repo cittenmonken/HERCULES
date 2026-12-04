@@ -28,7 +28,7 @@ jobs:
           done
           echo "New chat status: $gateway_status"
           test "$gateway_status" = 200
-          for endpoint in home inventory photos chat calendar news; do
+          for endpoint in home inventory photos chat calendar news settings; do
             code=$(status "$gateway/api/$endpoint")
             echo "$endpoint: $code"
             test "$code" = 200
