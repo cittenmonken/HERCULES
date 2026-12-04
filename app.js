@@ -24,25 +24,27 @@ featureStyles.textContent=`
 }
 .site-sticky .site-back [hidden]{display:none}
 #adminLogout{margin-inline-start:auto}
+html{scrollbar-gutter:stable}
 html:has(.menu-drawer[open]){overflow:hidden}
 .menu-drawer{
   --drawer-top:max(12px,env(safe-area-inset-top));
   --drawer-edge:max(12px,env(safe-area-inset-right));
   --drawer-bottom:max(12px,env(safe-area-inset-bottom));
   --drawer-ease:cubic-bezier(.22,.84,.24,1);
-  position:fixed;inset:var(--drawer-top) var(--drawer-edge) auto auto;
-  width:min(380px,calc(100vw - var(--drawer-edge) - 12px));
+  position:fixed;inset:var(--drawer-top) var(--drawer-right,var(--drawer-edge)) auto auto;
+  width:min(380px,calc(100vw - var(--drawer-right,var(--drawer-edge)) - 12px));
   height:calc(100% - var(--drawer-top) - var(--drawer-bottom));
   height:calc(100dvh - var(--drawer-top) - var(--drawer-bottom));
   max-width:none;max-height:none;padding:0;border:1px solid #cbddea;border-radius:25px;
   background:#f9fcff;box-shadow:0 20px 64px #142b4652;
-  overflow:auto;overscroll-behavior:contain
+  overflow:hidden
 }
 @supports(backdrop-filter:blur(12px)){
   .menu-drawer{background:rgb(249 252 255 / 92%);backdrop-filter:blur(18px)}
 }
 .menu-drawer[open],.menu-drawer[open].is-closing{
-  animation:none;clip-path:inset(0 0 0 calc(100% - 59px) round 25px);
+  animation:none;
+  clip-path:inset(var(--menu-clip-top) var(--menu-clip-right) var(--menu-clip-bottom) var(--menu-clip-left) round 12px);
   transition:clip-path 280ms cubic-bezier(.45,0,.65,1)
 }
 .menu-drawer[open].is-visible{
@@ -50,29 +52,34 @@ html:has(.menu-drawer[open]){overflow:hidden}
 }
 .menu-drawer::backdrop{background:#14264278;opacity:0;transition:opacity 240ms ease}
 .menu-drawer.is-visible::backdrop{opacity:1;transition-duration:360ms}
-.menu-drawer-inner{padding:0}
+.menu-drawer-inner{display:flex;flex-direction:column;height:100%;padding:0}
 .menu-drawer-head{
-  position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;
-  padding:10px 12px 10px 20px;background:#f9fcff;border-bottom:1px solid var(--line)
+  display:flex;align-items:flex-end;flex:none;
+  min-height:calc(var(--menu-clip-top) + var(--menu-button-height) + 10px);
+  padding:10px 68px 12px 20px;background:#f9fcff;border-bottom:1px solid var(--line)
 }
 .menu-drawer-head h2{margin:0;font-size:1.125rem}
 .menu-drawer .menu-dismiss{
-  flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--blue);
-  color:var(--ink);font-size:24px;line-height:1
+  position:absolute;top:var(--menu-clip-top);left:var(--menu-clip-left);z-index:2;
+  width:var(--menu-button-width);height:var(--menu-button-height);padding:0;
+  min-width:0;min-height:0
 }
-.menu-drawer nav{display:grid;gap:4px;padding:12px 14px 20px}
+.menu-drawer nav{
+  flex:1;min-height:0;display:grid;align-content:start;gap:4px;padding:12px 14px 20px;
+  overflow:auto;overscroll-behavior:contain
+}
 .menu-drawer[open] nav > :is(a,.menu-group){
   animation:none;opacity:0;transition:opacity 125ms ease
 }
 .menu-drawer[open].is-visible nav > :is(a,.menu-group){
   opacity:1;transition:opacity 235ms ease calc(60ms + var(--menu-item-index,0) * 19ms)
 }
-.menu-drawer nav :is(a,summary){
+.menu-drawer nav :is(a,.menu-group-toggle){
   display:flex;align-items:center;gap:12px;min-height:48px;padding:7px 10px;
   border:0;border-radius:12px;color:var(--ink);font-size:1rem;font-weight:650;
   box-shadow:none;background:transparent;text-decoration:none
 }
-.menu-drawer nav :is(a,summary):is(:hover,:focus-visible,[aria-current="page"]){
+.menu-drawer nav :is(a,.menu-group-toggle):is(:hover,:focus-visible,[aria-current="page"]){
   color:#245c91;background:var(--blue)
 }
 .menu-drawer nav .menu-icon{
@@ -80,24 +87,30 @@ html:has(.menu-drawer[open]){overflow:hidden}
   border-radius:9px;background:var(--blue);color:#245c91
 }
 .menu-drawer nav .line-icon{width:19px;height:19px}
-.menu-drawer nav .menu-group{border:0;background:transparent;box-shadow:none}
-.menu-drawer nav .menu-group summary::after{transition:transform 235ms var(--drawer-ease)}
+.menu-drawer nav .menu-group-toggle{width:100%;text-align:left}
+.menu-group-toggle::after{
+  content:"";flex:0 0 7px;height:7px;margin-inline-start:auto;margin-inline-end:4px;
+  border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(45deg);transition:transform 235ms var(--drawer-ease)
+}
+.menu-group-toggle[aria-expanded="true"]::after{transform:rotate(225deg)}
+.menu-group-content{
+  display:grid;grid-template-rows:0fr;opacity:0;
+  transition:grid-template-rows 260ms var(--drawer-ease),opacity 150ms ease
+}
+.menu-group-toggle[aria-expanded="true"] + .menu-group-content{
+  grid-template-rows:1fr;opacity:1;transition-duration:310ms,235ms
+}
+.menu-group-clip{min-height:0;overflow:hidden}
 .menu-drawer nav .menu-subitems{margin:2px 0 4px 26px;padding-left:10px;border-left:1px solid var(--line)}
 .menu-drawer nav .menu-subitems a{min-height:44px;font-size:.9rem;font-weight:550}
 .menu-drawer nav .menu-subitems .menu-icon{background:transparent}
-@supports (interpolate-size:allow-keywords){
-  .menu-drawer .menu-group{interpolate-size:allow-keywords}
-  .menu-drawer .menu-group::details-content{
-    height:0;opacity:0;overflow:hidden;
-    transition:height 280ms var(--drawer-ease),opacity 200ms ease,content-visibility 280ms allow-discrete
-  }
-  .menu-drawer .menu-group[open]::details-content{height:auto;opacity:1}
-}
 @media(prefers-reduced-motion:reduce){
   .menu-drawer[open],.menu-drawer[open].is-visible,.menu-drawer[open].is-closing,
   .menu-drawer::backdrop,.menu-drawer.is-visible::backdrop,
   .menu-drawer[open] nav > :is(a,.menu-group),.menu-drawer[open].is-visible nav > :is(a,.menu-group),
-  .menu-drawer nav .menu-group summary::after,.menu-drawer .menu-group::details-content{transition:none}
+  .menu-drawer .menu-group-toggle::after,.menu-drawer .menu-group-content,
+  .menu-drawer .menu-group-toggle[aria-expanded="true"] + .menu-group-content{transition:none}
   .menu-drawer[open]{clip-path:none}
 }
 .stats-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
@@ -1209,17 +1222,42 @@ function menuMarkup(){
   const links=menuSections.map((section,index)=>{
     const style=` style="--menu-item-index:${index}"`;
     if(section.path)return linkMarkup(linksByPath.get(section.path),style);
-    const open=section.paths.includes(current)?' open':'';
-    return `<details class="menu-group"${style}${open}><summary>${menuIcon(section.icon)}${section.label}</summary>
-      <div class="menu-subitems">${section.paths.map(path=>linkMarkup(linksByPath.get(path))).join('')}</div>
-    </details>`;
+    const expanded=section.paths.includes(current);
+    const id='siteMenuGroup'+index;
+    return `<div class="menu-group"${style}>
+      <button type="button" class="menu-group-toggle" aria-controls="${id}" aria-expanded="${expanded}">${menuIcon(section.icon)}${section.label}</button>
+      <div class="menu-group-content" id="${id}"${expanded?'':' inert'}><div class="menu-group-clip"><div class="menu-subitems">${section.paths.map(path=>linkMarkup(linksByPath.get(path))).join('')}</div></div></div>
+    </div>`;
   }).join('');
   return `<div class="menu"><button class="menu-trigger" type="button" aria-label="メニューを開く" aria-haspopup="dialog" aria-controls="siteMenu" aria-expanded="false" data-menu-open>${lineIcon('menu')}</button>
     <dialog class="menu-drawer" id="siteMenu" aria-labelledby="siteMenuTitle"><div class="menu-drawer-inner">
-      <div class="menu-drawer-head"><h2 id="siteMenuTitle">メニュー</h2><button type="button" class="menu-dismiss" aria-label="メニューを閉じる" data-menu-close autofocus>×</button></div>
+      <div class="menu-drawer-head"><h2 id="siteMenuTitle">メニュー</h2><button type="button" class="menu-trigger menu-dismiss" aria-label="メニューを閉じる" data-menu-close autofocus>${lineIcon('menu')}</button></div>
       <nav aria-label="サイトメニュー">${links}</nav>
     </div></dialog></div>`;
 }
+function positionSiteMenu(drawer,trigger){
+  const button=trigger.getBoundingClientRect();
+  drawer.style.setProperty('--drawer-right',`max(var(--drawer-edge), ${window.innerWidth-button.right-24}px)`);
+  const panel=drawer.getBoundingClientRect();
+  const left=button.left-panel.left;
+  const top=button.top-panel.top;
+  const borderLeft=drawer.clientLeft;
+  const borderTop=drawer.clientTop;
+  drawer.style.setProperty('--menu-clip-top',`${top}px`);
+  drawer.style.setProperty('--menu-clip-left',`${left}px`);
+  drawer.style.setProperty('--menu-clip-right',`${panel.right-button.right}px`);
+  drawer.style.setProperty('--menu-clip-bottom',`${panel.bottom-button.bottom}px`);
+  drawer.style.setProperty('--menu-button-width',`${button.width}px`);
+  drawer.style.setProperty('--menu-button-height',`${button.height}px`);
+  const close=drawer.querySelector('[data-menu-close]');
+  close.style.left=`${left-borderLeft}px`;
+  close.style.top=`${top-borderTop}px`;
+}
+window.addEventListener('resize',()=>{
+  const drawer=document.getElementById('siteMenu');
+  const trigger=document.querySelector('[data-menu-open]');
+  if(drawer?.open&&trigger)positionSiteMenu(drawer,trigger);
+});
 function closeSiteMenu(drawer){
   if(!drawer?.open||drawer.classList.contains('is-closing'))return;
   drawer.classList.add('is-closing');
@@ -1247,9 +1285,17 @@ document.addEventListener('click',event=>{
       trigger.focus();
     },{once:true});
     drawer.showModal();
+    positionSiteMenu(drawer,trigger);
     drawer.getBoundingClientRect();
     drawer.classList.add('is-visible');
     trigger.setAttribute('aria-expanded','true');
+    return;
+  }
+  const toggle=event.target.closest('.menu-group-toggle');
+  if(toggle){
+    const expanded=toggle.getAttribute('aria-expanded')==='true';
+    toggle.setAttribute('aria-expanded',String(!expanded));
+    document.getElementById(toggle.getAttribute('aria-controls')).inert=expanded;
     return;
   }
   if(event.target.matches('.menu-drawer'))closeSiteMenu(event.target);
