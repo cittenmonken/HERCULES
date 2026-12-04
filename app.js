@@ -17,8 +17,89 @@ function currentAdminToken(){
 }
 const featureStyles=document.createElement('style');
 featureStyles.textContent=`
-.menu-drawer nav :is(a, summary){font-size:1rem;font-weight:700}
-.menu-drawer nav .line-icon{width:22px;height:22px;flex:0 0 22px}
+.site-back{align-items:center;flex-wrap:wrap}
+.site-sticky .site-back .admin-link{
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+  min-height:40px;padding:8px 14px;line-height:1.2
+}
+.site-sticky .site-back [hidden]{display:none}
+#adminLogout{margin-inline-start:auto}
+html:has(.menu-drawer[open]){overflow:hidden}
+.menu-drawer{
+  --drawer-top:max(12px,env(safe-area-inset-top));
+  --drawer-edge:max(12px,env(safe-area-inset-right));
+  --drawer-bottom:max(12px,env(safe-area-inset-bottom));
+  --drawer-ease:cubic-bezier(.22,.84,.24,1);
+  position:fixed;inset:var(--drawer-top) var(--drawer-edge) auto auto;
+  width:min(380px,calc(100vw - var(--drawer-edge) - 12px));
+  height:calc(100% - var(--drawer-top) - var(--drawer-bottom));
+  height:calc(100dvh - var(--drawer-top) - var(--drawer-bottom));
+  max-width:none;max-height:none;padding:0;border:1px solid #cbddea;border-radius:25px;
+  background:#f9fcff;box-shadow:0 20px 64px #142b4652;
+  overflow:auto;overscroll-behavior:contain
+}
+@supports(backdrop-filter:blur(12px)){
+  .menu-drawer{background:rgb(249 252 255 / 92%);backdrop-filter:blur(18px)}
+}
+.menu-drawer[open],.menu-drawer[open].is-closing{
+  animation:none;clip-path:inset(0 0 0 calc(100% - 59px) round 25px);
+  transition:clip-path 280ms cubic-bezier(.45,0,.65,1)
+}
+.menu-drawer[open].is-visible{
+  clip-path:inset(0 round 25px);transition:clip-path 450ms var(--drawer-ease)
+}
+.menu-drawer::backdrop{background:#14264278;opacity:0;transition:opacity 240ms ease}
+.menu-drawer.is-visible::backdrop{opacity:1;transition-duration:360ms}
+.menu-drawer-inner{padding:0}
+.menu-drawer-head{
+  position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;
+  padding:10px 12px 10px 20px;background:#f9fcff;border-bottom:1px solid var(--line)
+}
+.menu-drawer-head h2{margin:0;font-size:1.125rem}
+.menu-drawer .menu-dismiss{
+  flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--blue);
+  color:var(--ink);font-size:24px;line-height:1
+}
+.menu-drawer nav{display:grid;gap:4px;padding:12px 14px 20px}
+.menu-drawer[open] nav > :is(a,.menu-group){
+  animation:none;opacity:0;transition:opacity 125ms ease
+}
+.menu-drawer[open].is-visible nav > :is(a,.menu-group){
+  opacity:1;transition:opacity 235ms ease calc(60ms + var(--menu-item-index,0) * 19ms)
+}
+.menu-drawer nav :is(a,summary){
+  display:flex;align-items:center;gap:12px;min-height:48px;padding:7px 10px;
+  border:0;border-radius:12px;color:var(--ink);font-size:1rem;font-weight:650;
+  box-shadow:none;background:transparent;text-decoration:none
+}
+.menu-drawer nav :is(a,summary):is(:hover,:focus-visible,[aria-current="page"]){
+  color:#245c91;background:var(--blue)
+}
+.menu-drawer nav .menu-icon{
+  flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;
+  border-radius:9px;background:var(--blue);color:#245c91
+}
+.menu-drawer nav .line-icon{width:19px;height:19px}
+.menu-drawer nav .menu-group{border:0;background:transparent;box-shadow:none}
+.menu-drawer nav .menu-group summary::after{transition:transform 235ms var(--drawer-ease)}
+.menu-drawer nav .menu-subitems{margin:2px 0 4px 26px;padding-left:10px;border-left:1px solid var(--line)}
+.menu-drawer nav .menu-subitems a{min-height:44px;font-size:.9rem;font-weight:550}
+.menu-drawer nav .menu-subitems .menu-icon{background:transparent}
+@supports (interpolate-size:allow-keywords){
+  .menu-drawer .menu-group{interpolate-size:allow-keywords}
+  .menu-drawer .menu-group::details-content{
+    height:0;opacity:0;overflow:hidden;
+    transition:height 280ms var(--drawer-ease),opacity 200ms ease,content-visibility 280ms allow-discrete
+  }
+  .menu-drawer .menu-group[open]::details-content{height:auto;opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+  .menu-drawer[open],.menu-drawer[open].is-visible,.menu-drawer[open].is-closing,
+  .menu-drawer::backdrop,.menu-drawer.is-visible::backdrop,
+  .menu-drawer[open] nav > :is(a,.menu-group),.menu-drawer[open].is-visible nav > :is(a,.menu-group),
+  .menu-drawer nav .menu-group summary::after,.menu-drawer .menu-group::details-content{transition:none}
+  .menu-drawer[open]{clip-path:none}
+}
 .stats-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
 .stats-grid section,.stats-grid li button,.faculty-count>span{min-width:0;overflow-wrap:anywhere}
 .stats-grid li strong,.faculty-count strong{flex:none;float:none}
@@ -695,9 +776,9 @@ function admin(page){
       <p id="memberStatus" role="status"></p></form></section>`
   };
   document.title=title+' | ヘラクレス';
-  document.getElementById('app').innerHTML=`<main class="admin">${siteHeader({adminBack:Boolean(page)})}
+  document.getElementById('app').innerHTML=`<main class="admin">${siteHeader({adminBack:Boolean(page),adminControls:true})}
     <form id="login" class="ops-card"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1><div class="field"><label for="phrase">幹部用の合言葉</label><input id="phrase" type="password" required></div><button class="primary">開く</button> <progress aria-label="運営認証の進行状況" hidden></progress><p id="err" role="status"></p></form>
-    <div id="panel" class="ops-panel" hidden><div class="ops-toolbar"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1><button id="adminLogout" type="button" class="secondary">ログアウト</button></div><p class="hint" id="adminOpenTime" role="status" hidden></p>${page?panels[page]():`<nav class="ops-nav">${Object.entries(adminPages).map(([key,label])=>`<a class="ops-card" href="/HERCULES/admin/${key}"><h2>${label} →</h2></a>`).join('')}</nav>`}</div></main>`;
+    <div id="panel" class="ops-panel" hidden><div class="ops-toolbar"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1></div><p class="hint" id="adminOpenTime" role="status" hidden></p>${page?panels[page]():`<nav class="ops-nav">${Object.entries(adminPages).map(([key,label])=>`<a class="ops-card" href="/HERCULES/admin/${key}"><h2>${label} →</h2></a>`).join('')}</nav>`}</div></main>`;
   const login=document.getElementById('login');
   login.hidden=true;
   function open(elapsed){
@@ -711,6 +792,7 @@ function admin(page){
     document.getElementById('panel').hidden=false;
     const back=document.getElementById('adminBack');
     if(back)back.hidden=false;
+    document.getElementById('adminLogout').hidden=false;
     initAdmin(page);
   }
   document.getElementById('adminLogout').onclick=async()=>{
@@ -1070,9 +1152,9 @@ document.addEventListener('click',event=>{
   ],{duration,fill:'backwards'}).finished.then(settle);
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
-function siteHeader({home=false,adminBack=false}={}){
+function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>
-    ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}</nav>`}</div>`;
+    ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
 function announcementMarkup(){
   return `<button class="menu-trigger" type="button" data-open-announcement aria-label="運営のお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement" style="position:relative">
@@ -1122,29 +1204,33 @@ const menuSections=[
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
   const linksByPath=new Map(siteLinks.map(entry=>[entry[0],entry]));
-  const linkMarkup=([href,icon,label],style='')=>`<a href="/HERCULES${href}"${style}${current===href?' aria-current="page"':''}>${lineIcon(icon)}${label}</a>`;
+  const menuIcon=icon=>`<span class="menu-icon" aria-hidden="true">${lineIcon(icon)}</span>`;
+  const linkMarkup=([href,icon,label],style='')=>`<a href="/HERCULES${href}"${style}${current===href?' aria-current="page"':''}>${menuIcon(icon)}${label}</a>`;
   const links=menuSections.map((section,index)=>{
     const style=` style="--menu-item-index:${index}"`;
     if(section.path)return linkMarkup(linksByPath.get(section.path),style);
     const open=section.paths.includes(current)?' open':'';
-    return `<details class="menu-group"${style}${open}><summary>${lineIcon(section.icon)}${section.label}</summary>
+    return `<details class="menu-group"${style}${open}><summary>${menuIcon(section.icon)}${section.label}</summary>
       <div class="menu-subitems">${section.paths.map(path=>linkMarkup(linksByPath.get(path))).join('')}</div>
     </details>`;
   }).join('');
   return `<div class="menu"><button class="menu-trigger" type="button" aria-label="メニューを開く" aria-haspopup="dialog" aria-controls="siteMenu" aria-expanded="false" data-menu-open>${lineIcon('menu')}</button>
     <dialog class="menu-drawer" id="siteMenu" aria-labelledby="siteMenuTitle"><div class="menu-drawer-inner">
-      <div class="menu-drawer-head"><strong id="siteMenuTitle">メニュー</strong><button type="button" class="menu-dismiss" aria-label="メニューを閉じる" data-menu-close autofocus>×</button></div>
+      <div class="menu-drawer-head"><h2 id="siteMenuTitle">メニュー</h2><button type="button" class="menu-dismiss" aria-label="メニューを閉じる" data-menu-close autofocus>×</button></div>
       <nav aria-label="サイトメニュー">${links}</nav>
     </div></dialog></div>`;
 }
 function closeSiteMenu(drawer){
   if(!drawer?.open||drawer.classList.contains('is-closing'))return;
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){drawer.close();return}
   drawer.classList.add('is-closing');
-  setTimeout(()=>{
+  drawer.classList.remove('is-visible');
+  const finish=()=>{
     drawer.classList.remove('is-closing');
-    drawer.close();
-  },340);
+    if(drawer.open)drawer.close();
+  };
+  const motion=drawer.getAnimations().find(animation=>animation.transitionProperty==='clip-path');
+  if(motion)void motion.finished.then(finish,finish);
+  else finish();
 }
 document.addEventListener('cancel',event=>{
   if(!event.target.matches('.menu-drawer'))return;
@@ -1161,6 +1247,8 @@ document.addEventListener('click',event=>{
       trigger.focus();
     },{once:true});
     drawer.showModal();
+    drawer.getBoundingClientRect();
+    drawer.classList.add('is-visible');
     trigger.setAttribute('aria-expanded','true');
     return;
   }
