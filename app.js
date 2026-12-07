@@ -652,7 +652,7 @@ function renderPlanetCalendar(){
   });
   showMonth(current);
 }
-const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','moon','太陽系シュミレーター ATLAS'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -1283,7 +1283,7 @@ const menuSections=[
   {label:'部の情報・手続き',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
   {path:'/photos'},
   {label:'部内交流',icon:'chat',paths:['/chat','/ikenbako']},
-  {label:'学習・クイズ',icon:'star',paths:['/space-quiz']},
+  {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
   {label:'その他',icon:'link',paths:['/external-services','/guide','/admin']}
 ];
 function menuMarkup(){
@@ -3823,7 +3823,7 @@ document.addEventListener('change',event=>{
 });
 const publicRoutes=new Map([
   ['/',renderHome],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
-  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/guide',()=>renderGuide('/guide')],
+  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',()=>renderComingSoon('太陽系シュミレーター ATLAS')],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
 function publicPath(path){
