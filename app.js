@@ -125,6 +125,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .menu-drawer nav .menu-subitems{margin:2px 0 4px 26px;padding-left:10px;border-left:1px solid var(--line)}
 .menu-drawer nav .menu-subitems a{min-height:44px;font-size:.9rem;font-weight:550}
 .menu-drawer nav .menu-subitems .menu-icon{background:transparent}
+.menu-drawer nav .menu-atlas-icon{width:28px;height:28px;border-radius:7px}
 @media(prefers-reduced-motion:reduce){
   .menu-drawer[open],.menu-drawer[open].is-visible,.menu-drawer[open].is-closing,
   .menu-drawer::backdrop,.menu-drawer.is-visible::backdrop,
@@ -652,7 +653,8 @@ function renderPlanetCalendar(){
   });
   showMonth(current);
 }
-const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','moon','太陽系シュミレーター ATLAS'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const atlasLaunchUrl='/ATLAS/?from=hercules';
+const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','太陽系シミュレーター ATLAS'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -1289,8 +1291,13 @@ const menuSections=[
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
   const linksByPath=new Map(siteLinks.map(entry=>[entry[0],entry]));
-  const menuIcon=icon=>`<span class="menu-icon" aria-hidden="true">${lineIcon(icon)}</span>`;
-  const linkMarkup=([href,icon,label],style='')=>`<a href="/HERCULES${href}"${style}${current===href?' aria-current="page"':''}>${menuIcon(icon)}${label}</a>`;
+  const menuIcon=icon=>`<span class="menu-icon" aria-hidden="true">${icon==='atlas'
+    ? '<img class="menu-atlas-icon" src="/ATLAS/icons/icon-192.png?v=round1" width="28" height="28" alt="">'
+    : lineIcon(icon)}</span>`;
+  const linkMarkup=([href,icon,label],style='')=>{
+    const destination=href==='/atlas'?atlasLaunchUrl:'/HERCULES'+href;
+    return `<a href="${destination}"${style}${current===href?' aria-current="page"':''}>${menuIcon(icon)}${label}</a>`;
+  };
   const links=menuSections.map((section,index)=>{
     const style=` style="--menu-item-index:${index}"`;
     if(section.path)return linkMarkup(linksByPath.get(section.path),style);
@@ -3619,10 +3626,6 @@ async function renderRecords(){
   }
 }
 
-function renderComingSoon(title){
-  document.title=title+' | ヘラクレス';
-  document.getElementById('app').innerHTML=`<div class="shell coming-shell">${siteHeader()}<div class="coming-page"><img class="coming-sky" src="/HERCULES/hercules-coming-sky.webp" alt=""><main class="coming-content"><h1>${esc(title)}</h1><svg class="coming-wordmark" viewBox="0 0 330 69" role="img" aria-label="Coming Soon" lang="en"><path fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" d="M32 16C16 6 5 20 6 35s13 23 26 14 M61 38c0-10-5-15-12-14s-11 7-11 15 4 14 11 14 12-6 12-15Z M70 52l1-27m0 10c4-14 16-15 17 0v17m0-17c4-14 17-15 18 0l1 17 M118 26l-1 26m1-38v1 M130 52l1-27m0 10c5-15 19-15 19 0l1 17 M182 28c-13-11-24 0-23 12 1 15 15 16 23 4m0-17v23c0 13-10 18-21 13 M227 15c-15-9-26 2-22 11 3 7 20 7 22 16 3 13-15 15-25 8 M259 38c0-9-5-15-12-14s-12 7-12 15 5 14 12 14 12-6 12-15Z M289 38c0-10-6-15-12-14s-11 7-11 15 4 14 11 14 12-6 12-15Z M300 52l1-27m0 10c5-15 20-15 21 0l1 17"/></svg></main></div></div>`;
-}
 async function sendFeedback(event){
   event.preventDefault();
   const submit=event.currentTarget.querySelector('button[type=submit]');
@@ -3823,7 +3826,7 @@ document.addEventListener('change',event=>{
 });
 const publicRoutes=new Map([
   ['/',renderHome],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
-  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',()=>renderComingSoon('太陽系シュミレーター ATLAS')],['/guide',()=>renderGuide('/guide')],
+  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',()=>location.replace(atlasLaunchUrl)],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
 function publicPath(path){
