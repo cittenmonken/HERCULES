@@ -19,6 +19,13 @@ function currentAdminToken(){
     Number(adminToken.split('.')[0])*1000<=Date.now()))setAdminToken('');
   return adminToken;
 }
+const desktopUiKey='hercules-desktop-ui';
+let desktopUi='normal';
+try{
+  if(localStorage.getItem(desktopUiKey)==='future')desktopUi='future';
+}catch{}
+document.documentElement.dataset.desktopUi=desktopUi;
+
 const featureStyles=document.createElement('style');
 featureStyles.textContent=`
 .home-cards{margin-block-start:19px}
@@ -51,7 +58,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .menu-drawer{
   --drawer-top:max(12px,env(safe-area-inset-top));
   --drawer-edge:max(12px,env(safe-area-inset-right));
-  --drawer-bottom:max(12px,env(safe-area-inset-bottom));
+  --drawer-bottom:max(32px,calc(env(safe-area-inset-bottom) + 18px));
   --drawer-radius:18px;
   --drawer-ease:cubic-bezier(.22,.84,.24,1);
   position:fixed;inset:var(--drawer-top) var(--drawer-right,var(--drawer-edge)) auto auto;
@@ -147,12 +154,67 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .stats-grid li strong,.faculty-count strong{flex:none;float:none}
 .stats-grid summary .faculty-count{display:inline-grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;vertical-align:top;width:calc(100% - 20px)}
 #galleryDeletionRequest[hidden]{display:none}
+.guide-loading{
+  position:fixed;inset:0;z-index:4;margin:auto;width:max-content;height:max-content;
+  display:flex;align-items:center;gap:12px;padding:14px 20px;border:1px solid var(--line);
+  border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 12px 40px #142b4638;
+  pointer-events:none;font-weight:700
+}
+.guide-loading[hidden]{display:none}
+.guide-loading progress{width:44px;accent-color:#2679a1}
+.desktop-ui-choice{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.desktop-ui-choice select{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;color:var(--ink);font:inherit}
+
+@media(min-width:900px){
+  :root[data-desktop-ui="future"]{
+    --ink:#102e4b;--muted:#4c637c;--line:#abcbd9;--blue:#d1f4fa;
+    --mint:#d9f5f0;--peach:#f3ecfb;--bg:#eaf5f9;--shadow:0 12px 28px #123e5a14
+  }
+  [data-desktop-ui="future"] body{
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at 80% 0%,#aff1f16e,transparent 56%),
+      linear-gradient(#42738d12 1px,transparent 1px),
+      linear-gradient(90deg,#42738d12 1px,transparent 1px),var(--bg);
+    background-size:auto,32px 32px,32px 32px,auto;
+    background-attachment:fixed
+  }
+  [data-desktop-ui="future"] .site-sticky{
+    padding:10px 16px;background:#f2fafbf2;border:1px solid var(--line);
+    border-block-end:2px solid #278c9f;border-radius:4px 20px 4px 20px;
+    box-shadow:var(--shadow);backdrop-filter:blur(12px)
+  }
+  [data-desktop-ui="future"] .brand-icon{border:1px solid #79beca;border-radius:4px 16px 4px 16px}
+  [data-desktop-ui="future"] :is(.menu-trigger,.secondary,.primary,.pin-chip){border-radius:4px 12px 4px 12px}
+  [data-desktop-ui="future"] .home-cards{grid-template-columns:3fr 2fr;gap:12px}
+  [data-desktop-ui="future"] :is(.card,.feedback,.guide-layout,.ops-card,.planet-panel,.records-space){
+    border-radius:6px 24px;border-color:var(--line)
+  }
+  [data-desktop-ui="future"] .card{
+    border-block-start:2px solid #6faebb;box-shadow:var(--shadow);
+    background:linear-gradient(145deg,#f7fdff,#e4f3fa)
+  }
+  [data-desktop-ui="future"] .card.large{
+    border-block-start-color:#1e8d9d;
+    background:radial-gradient(ellipse at 95% 5%,#9ce8ec80,transparent 55%),linear-gradient(135deg,#daf5fa,#f7fdff 75%)
+  }
+  [data-desktop-ui="future"] .card.mint{background:linear-gradient(145deg,var(--mint),#f8fefd 75%)}
+  [data-desktop-ui="future"] .card.peach{background:linear-gradient(145deg,var(--peach),#fdfbff 75%)}
+  [data-desktop-ui="future"] .card-head{letter-spacing:.02em}
+  [data-desktop-ui="future"] .news-item{border-radius:4px 14px}
+  [data-desktop-ui="future"] .guide-layout{
+    padding:12px 28px 24px;border:1px solid var(--line);background:#f7fdfff5;box-shadow:var(--shadow)
+  }
+  [data-desktop-ui="future"] .guide-section h2{border-inline-start:3px solid #2a919f;padding-inline-start:12px}
+  [data-desktop-ui="future"] .menu-drawer{--drawer-radius:6px 24px;background:#eff9fc;border-color:#87bdcc}
+  [data-desktop-ui="future"] .menu-drawer-head{background:#e2f5fa}
+}
 `;
 document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
   ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
-  ['space-quiz',120],['records',60],['chat',0]
+  ['space-quiz',120],['records',60],['chat',0],['calendar',30]
 ]);
 const publicPageRequests=new Map();
 const warmPageReads=new Map();
@@ -250,6 +312,7 @@ async function pagesFetch(input, options = {}) {
   }
   response??=await fetchGateway(input,options,token);
   if(response.ok&&method!=='GET'){
+    if(url.pathname==='/api/calendar')invalidatePageData('calendar');
     if(url.pathname.startsWith('/api/inventory'))invalidatePageData('inventory');
     if(url.pathname==='/api/records'||url.pathname.startsWith('/api/records/'))invalidatePageData('records');
   }
@@ -473,7 +536,8 @@ function updateHomeDetails(){
   pinned.innerHTML=pinnedStrip();
   bindHomeDetails(pinned);
 }
-const currentJstYear=()=>new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric'}).format(new Date());
+const jstYearFormat=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric'});
+const currentJstYear=()=>jstYearFormat.format(new Date());
 function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
 const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p>場所　${esc(data.location||"—")}</p><div><strong>特記事項</strong><div class="meeting-notes">${esc(data.meeting||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
 async function show(id,settingsReadBefore){
@@ -710,7 +774,7 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -809,6 +873,7 @@ function editProcedure(id){
     });
 }
 function admin(page){
+  disposeCalendarViewer?.();
   const title=adminPages[page]||'運営';
   const panels={
     records:recordsAdminPanel,
@@ -1371,18 +1436,17 @@ function menuMarkup(){
       <nav aria-label="サイトメニュー">${links}</nav>
     </div></dialog></div>`;
 }
-function positionSiteMenu(drawer,trigger){
-  const button=trigger.getBoundingClientRect();
+function positionSiteMenu(drawer,button){
   drawer.style.setProperty('--drawer-right',`max(var(--drawer-edge), ${window.innerWidth-button.right-24}px)`);
   const panel=drawer.getBoundingClientRect();
-  const left=button.left-panel.left;
-  const top=button.top-panel.top;
+  const left=Math.max(drawer.clientLeft,Math.min(panel.width-button.width-drawer.clientLeft,button.left-panel.left));
+  const top=Math.max(drawer.clientTop,Math.min(panel.height-button.height-drawer.clientTop,button.top-panel.top));
   const borderLeft=drawer.clientLeft;
   const borderTop=drawer.clientTop;
   drawer.style.setProperty('--menu-clip-top',`${top}px`);
   drawer.style.setProperty('--menu-clip-left',`${left}px`);
-  drawer.style.setProperty('--menu-clip-right',`${panel.right-button.right}px`);
-  drawer.style.setProperty('--menu-clip-bottom',`${panel.bottom-button.bottom}px`);
+  drawer.style.setProperty('--menu-clip-right',`${Math.max(0,panel.width-left-button.width)}px`);
+  drawer.style.setProperty('--menu-clip-bottom',`${Math.max(0,panel.height-top-button.height)}px`);
   drawer.style.setProperty('--menu-button-height',`${button.height}px`);
   const close=drawer.querySelector('[data-menu-close]');
   close.style.left=`${left-borderLeft}px`;
@@ -1391,7 +1455,7 @@ function positionSiteMenu(drawer,trigger){
 window.addEventListener('resize',()=>{
   const drawer=document.getElementById('siteMenu');
   const trigger=document.querySelector('[data-menu-open]');
-  if(drawer?.open&&trigger)positionSiteMenu(drawer,trigger);
+  if(drawer?.open&&trigger)positionSiteMenu(drawer,trigger.getBoundingClientRect());
 });
 function setMenuGroup(button,expanded){
   button.setAttribute('aria-expanded',String(expanded));
@@ -1419,12 +1483,13 @@ document.addEventListener('click',event=>{
   if(trigger){
     const drawer=document.getElementById('siteMenu');
     if(!drawer||drawer.open)return;
+    const button=trigger.getBoundingClientRect();
     drawer.addEventListener('close',()=>{
       trigger.setAttribute('aria-expanded','false');
-      trigger.focus();
+      trigger.focus({preventScroll:true});
     },{once:true});
     drawer.showModal();
-    positionSiteMenu(drawer,trigger);
+    positionSiteMenu(drawer,button);
     drawer.getBoundingClientRect();
     drawer.classList.add('is-visible');
     trigger.setAttribute('aria-expanded','true');
@@ -1620,7 +1685,7 @@ function setupNotificationControls(){
     }
   };
   button.disabled=true;
-  void prepare();
+  return prepare();
 }
 
 function saveObservation(){
@@ -1662,6 +1727,33 @@ function renderOfflineMeeting(message=''){
   };
 }
 
+function bindDesktopUi(content){
+  const select=content.querySelector('#desktopUi');
+  select.value=desktopUi;
+  select.onchange=()=>{
+    desktopUi=select.value==='future'?'future':'normal';
+    document.documentElement.dataset.desktopUi=desktopUi;
+    const status=content.querySelector('#desktopUiStatus');
+    try{
+      localStorage.setItem(desktopUiKey,desktopUi);
+      status.textContent='表示設定を保存しました。';
+    }catch{
+      status.textContent='このページに設定を適用しました。端末に保存できませんでした。';
+    }
+  };
+}
+
+async function loadGuideInformation(content,notifications){
+  const popup=content.querySelector('#guideLoading');
+  const status=content.querySelector('#guideLoadStatus');
+  try{
+    const [loaded]=await Promise.all([loadSettings(),notifications]);
+    if(content.isConnected)status.textContent=loaded?'':'一部の情報を取得できませんでした。';
+  }finally{
+    popup.hidden=true;
+  }
+}
+
 function renderGuide(path){
   const base='/guide/home-screen';
   const installed=isWebApp();
@@ -1673,12 +1765,22 @@ function renderGuide(path){
   const device=Object.hasOwn(homeScreenGuides,key)?homeScreenGuides[key]:null;
   const browserStep=Object.hasOwn(guideDevices,key);
   const family=key.split('-')[0];
-  document.title=(path==='/guide'?'利用ガイド':'ホーム画面に追加')+' | ヘラクレス';
+  document.title=(path==='/guide'?'設定・利用ガイド':'ホーム画面に追加')+' | ヘラクレス';
   document.getElementById('app').innerHTML=`<div class="shell">${siteHeader()}<section class="chat-wrap guide-layout" id="guideContent"></section></div>`;
   const content=document.getElementById('guideContent');
   updateAnnouncementBadge();
   if(path==='/guide'){
-    content.innerHTML=`<h1>利用ガイド</h1><div class="feature-stack">
+    content.innerHTML=`<h1>設定・利用ガイド</h1>
+      <div id="guideLoading" class="guide-loading" role="status"><progress aria-label="情報を取得中"></progress>取得中…</div>
+      <p id="guideLoadStatus" class="hint" role="status"></p>
+      <div class="feature-stack">
+      <section class="guide-section"><h2>デスクトップ版のUI</h2>
+        <p id="desktopUiDescription" class="hint">画面幅900px以上で適用します。近未来デザインは試験版です。</p>
+        <div class="desktop-ui-choice"><label for="desktopUi">デザイン</label>
+          <select id="desktopUi" aria-describedby="desktopUiDescription"><option value="normal">通常</option><option value="future">近未来デザイン（試験版）</option></select>
+        </div>
+        <p id="desktopUiStatus" class="hint" role="status"></p>
+      </section>
       <section class="guide-section"><h2>ホーム画面に追加</h2>${installed?'<p>追加済み</p>':`<p>ヘラクレスをホーム画面のアイコンから開けるようにします。</p><a class="primary" href="${base}">追加手順を見る →</a>`}</section>
       ${installed?`<section class="guide-section" id="herculesNotifications"><h2>ヘラクレスの通知</h2><p>チャットの新着通知を受け取るには、通知をオンにして「チャット」を選んでください。</p><fieldset id="notificationCategories" hidden><legend>受け取る通知</legend>${Object.entries(notificationCategories).map(([key,label])=>`<label><input type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset><button type="button" class="primary" id="announcementNotification">通知を有効にする</button><p class="hint" id="announcementNotificationStatus" role="status"></p>
       <p class="hint" id="unreadNoticeCount"></p><a class="secondary" href="/HERCULES/?notice=meeting">観測会・お知らせを見る →</a></section>
@@ -1695,10 +1797,9 @@ function renderGuide(path){
       </section>
       <section class="guide-section"><h2>安全にご利用いただくために</h2><p>サイトで気づいたことは意見箱から運営へお知らせください。</p><a class="secondary" href="/HERCULES/ikenbako">意見箱を開く</a></section>
     </div>`;
-    if(installed){
-      setupNotificationControls();
-      if(location.hash==='#herculesNotifications')document.getElementById('herculesNotifications').scrollIntoView();
-    }
+    bindDesktopUi(content);
+    void loadGuideInformation(content,installed?setupNotificationControls():undefined);
+    if(installed&&location.hash==='#herculesNotifications')document.getElementById('herculesNotifications').scrollIntoView();
     return;
   }
   const back=device?base+'/'+family:browserStep?base:'/guide';
@@ -2374,18 +2475,29 @@ function initPhotoGallery(manage=false){
   };
   void load();
 }
-function calendarLink(label){
-  return `<a class="secondary calendar-open" href="https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
-}
+const calendarFileUrl=sitesOrigin+'/api/calendar/file';
 const calendarPdfLibrary='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+const calendarPdfModule=calendarPdfLibrary+'legacy/build/pdf.mjs';
+let disposeCalendarViewer;
+function calendarLink(label){
+  return `<a class="secondary calendar-open" href="${calendarFileUrl}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+}
+function preloadCalendarPdf(){
+  if(document.querySelector(`link[rel="modulepreload"][href="${calendarPdfModule}"]`))return;
+  const link=document.createElement('link');
+  link.rel='modulepreload';
+  link.href=calendarPdfModule;
+  document.head.append(link);
+}
+function readCalendar(){
+  return Promise.resolve(recentPageData('calendar')??readPageData('calendar'));
+}
 async function renderCalendar(){
   const content=featurePage('部活行事カレンダー');
-  const preload=document.createElement('link');
-  preload.rel='modulepreload';
-  preload.href=calendarPdfLibrary+'legacy/build/pdf.mjs';
-  document.head.append(preload);
+  content.innerHTML='<h1>部活行事カレンダー</h1><p role="status">カレンダーを読み込み中…</p>';
   try{
-    const {file}=await api('calendar');
+    const {file}=await readCalendar();
+    if(!content.isConnected)return;
     content.innerHTML=`<h1>部活行事カレンダー</h1>${file?`<div id="calendarViewerHome"><section class="calendar-viewer" aria-label="カレンダー閲覧">
         <div class="calendar-toolbar">
           <button type="button" class="secondary" data-zoom="-1" aria-label="縮小" disabled>−</button>
@@ -2402,20 +2514,22 @@ async function renderCalendar(){
         <div class="calendar-stage" tabindex="0" aria-label="カレンダー本文"></div>
         <p class="hint" id="calendarViewerStatus" role="status">カレンダーを読み込み中…</p>
       </section></div><dialog class="calendar-dialog" id="calendarDialog" aria-label="カレンダーの全画面表示"></dialog>`:'<p>カレンダーはまだ登録されていません。</p>'}`;
-    if(file)await initCalendarViewer(file);
-  }catch{content.textContent='カレンダーを読み込めませんでした。'}
+    if(file)await initCalendarViewer(content,file);
+  }catch{
+    if(content.isConnected)content.querySelector('[role="status"]').textContent='カレンダーを読み込めませんでした。';
+  }
 }
-async function initCalendarViewer(file){
-  const home=document.getElementById('calendarViewerHome');
+async function initCalendarViewer(content,file){
+  const home=content.querySelector('#calendarViewerHome');
   const viewer=home.firstElementChild;
-  const dialog=document.getElementById('calendarDialog');
+  const dialog=content.querySelector('#calendarDialog');
   const stage=viewer.querySelector('.calendar-stage');
   const status=document.getElementById('calendarViewerStatus');
   const fullscreen=document.getElementById('calendarFullscreen');
   const zoomOutput=document.getElementById('calendarZoom');
   const [zoomOut,zoomIn]=viewer.querySelectorAll('[data-zoom]');
   const fit=document.getElementById('calendarFit');
-  let zoom=1,baseWidth=0,showPage,redraw;
+  let zoom=1,baseWidth=0,showPage,redraw,loadingTask;
   function resize(){
     if(!baseWidth||!redraw)return;
     const width=Math.max(1,Math.floor(stage.clientWidth*zoom)-2);
@@ -2443,24 +2557,35 @@ async function initCalendarViewer(file){
     resize();
   };
   fit.onclick=()=>{zoom=1;stage.scrollLeft=0;resize()};
-  new ResizeObserver(resize).observe(stage);
+  const observer=new ResizeObserver(resize);
+  observer.observe(stage);
+  disposeCalendarViewer=()=>{
+    disposeCalendarViewer=undefined;
+    observer.disconnect();
+    if(loadingTask)void loadingTask.destroy().catch(()=>{});
+  };
   try{
     if(file.mimeType.startsWith('image/')){
       const img=new Image();
       img.alt='部活行事カレンダー';
-      img.src='https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file';
+      img.fetchPriority='high';
+      img.src=calendarFileUrl;
       await img.decode();
+      if(!content.isConnected)return;
       baseWidth=img.naturalWidth;
       stage.replaceChildren(img);
       redraw=width=>{img.style.width=width+'px'};
     }else{
       const lib=calendarPdfLibrary;
-      const pdfjs=await import(lib+'legacy/build/pdf.mjs');
+      const pdfjs=await import(calendarPdfModule);
+      if(!content.isConnected)return;
       pdfjs.GlobalWorkerOptions.workerSrc=lib+'legacy/build/pdf.worker.mjs';
-      const pdf=await pdfjs.getDocument({url:'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar/file',cMapUrl:lib+'cmaps/',cMapPacked:true,standardFontDataUrl:lib+'standard_fonts/',isEvalSupported:false}).promise;
-      const previous=document.getElementById('calendarPrevious');
-      const next=document.getElementById('calendarNext');
-      const pageOutput=document.getElementById('calendarPage');
+      loadingTask=pdfjs.getDocument({url:calendarFileUrl,cMapUrl:lib+'cmaps/',cMapPacked:true,standardFontDataUrl:lib+'standard_fonts/',isEvalSupported:false});
+      const pdf=await loadingTask.promise;
+      if(!content.isConnected)return;
+      const previous=content.querySelector('#calendarPrevious');
+      const next=content.querySelector('#calendarNext');
+      const pageOutput=content.querySelector('#calendarPage');
       let index=1,current,revision=0,widthOnScreen=0,rendering;
       redraw=width=>{
         if(!current)return;
@@ -2502,7 +2627,7 @@ async function initCalendarViewer(file){
       };
       previous.onclick=()=>showPage(index-1);
       next.onclick=()=>showPage(index+1);
-      document.getElementById('calendarPagination').hidden=pdf.numPages<2;
+      content.querySelector('#calendarPagination').hidden=pdf.numPages<2;
       await showPage(1);
     }
     fit.disabled=false;
@@ -3898,7 +4023,7 @@ function launchAtlas(){
   document.getElementById('app').replaceChildren(frame);
 }
 const publicRoutes=new Map([
-  ['/',renderHome],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
+  ['/',renderHome],['/calendar',renderCalendar],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
   ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
@@ -3908,6 +4033,7 @@ function publicPath(path){
   return path.slice(prefix.length).replace(/\/$/,'')||'/';
 }
 function openPublicRoute(path,focus=true){
+  disposeCalendarViewer?.();
   closeModal();
   document.getElementById('editor')?.close();
   document.getElementById('siteMenu')?.close();
@@ -3973,8 +4099,7 @@ function initializePage(){
     openPublicRoute(path,false);
     return;
   }
-  if(path==='/calendar')void renderCalendar();
-  else if(path==='/planet-calendar')renderPlanetCalendar();
+  if(path==='/planet-calendar')renderPlanetCalendar();
   else if(path==='/guide/home-screen'||(path.startsWith('/guide/home-screen/')&&
     [guideDevices,homeScreenGuides].some(guides=>Object.hasOwn(guides,path.slice('/guide/home-screen/'.length)))))renderGuide(path);
   else void renderHome();
@@ -4000,13 +4125,18 @@ if(!document.documentElement.hasAttribute('data-meeting-offline')){
   else window.addEventListener('load',registerShell,{once:true});
 }
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
-  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat','/HERCULES/records':'records'};
+  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat','/HERCULES/records':'records',
+  '/HERCULES/calendar':'calendar','/HERCULES/guide':'settings'};
 function warmMenuLink(link){
   if(!link?.isConnected||isAdminPage())return;
   const pathname=new URL(link.href).pathname.replace(/\/$/,'');
   if(pathname==='/HERCULES/photos')void firstGalleryPage().result.catch(()=>{});
   if(pathname==='/HERCULES/space-quiz'&&!recentPageData('space-quiz'))void loadBaseQuiz().catch(()=>{});
   const path=menuPageApis[pathname];
+  if(path==='calendar'){
+    void readCalendar().then(({file})=>{if(file?.mimeType==='application/pdf')preloadCalendarPdf();}).catch(()=>{});
+    return;
+  }
   if(path&&!recentPageData(path))void readPageData(path).catch(()=>{});
 }
 function prefetchMenuPage(event){
@@ -4020,7 +4150,7 @@ document.addEventListener('pointerover',event=>{
   clearTimeout(menuHoverTimer);
   menuHoverLink=link;
   const path=menuPageApis[new URL(link.href).pathname.replace(/\/$/,'')];
-  if(['members','procedures','inventory','space-quiz'].includes(path)){
+  if(['members','procedures','inventory','space-quiz','calendar','settings'].includes(path)){
     menuHoverTimer=setTimeout(()=>warmMenuLink(link),100);
   }
 },{passive:true});

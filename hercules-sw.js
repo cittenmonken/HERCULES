@@ -5,10 +5,11 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
-const shellCache='hercules-pages-shell-v3';
+const shellCache='hercules-pages-shell-v4';
+const previousShellCache='hercules-pages-shell-v3';
 const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
-const shellPaths=new Set(['','guide','members','procedures','inventory','space-quiz','records','chat','photos','ikenbako','external-services']
+const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','chat','photos','ikenbako','external-services']
   .map(path=>'/HERCULES/'+(path?path+'/':'')));
 const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp','/HERCULES/quiz-exam20-20261202.json']);
 const assetRequests=new Map();
@@ -25,7 +26,13 @@ function cacheAsset(cache,request){
     load=(async()=>{
       const hit=await cache.match(request);
       if(hit)return hit;
-      const response=await fetch(request);
+      let response;
+      try{response=await fetch(request);}
+      catch(error){
+        const previous=await caches.match(request,{cacheName:previousShellCache});
+        if(previous)return previous;
+        throw error;
+      }
       if(response.ok&&response.type==='basic')await cache.put(request,response.clone()).catch(()=>{});
       return response;
     })().finally(()=>assetRequests.delete(key));
@@ -87,6 +94,8 @@ self.addEventListener('fetch',event=>{
     if(latest?.ok)return latest;
     if(hit)return hit;
     if(latest)return latest;
+    const previous=await caches.match(url.href,{cacheName:previousShellCache}).catch(()=>null);
+    if(previous)return previous;
     if(!['/HERCULES/','/HERCULES/guide/'].includes(url.pathname))return Response.error();
     const offline=await caches.open(offlineCache);
     return (await offline.match(offlinePage))??Response.error();
