@@ -3,7 +3,11 @@ const adminTokenPattern = /^\d{10}\.[a-f0-9-]{36}\.[a-f0-9]{64}$/;
 let adminToken = '', verifiedAdminToken = '';
 try{adminToken=sessionStorage.getItem(adminSessionStorageKey)||'';}catch{}
 function setAdminToken(token){
-  if(token!==adminToken)verifiedAdminToken='';
+  if(token!==adminToken){
+    verifiedAdminToken='';
+    adminPreload?.controller.abort();
+    adminPreload=undefined;
+  }
   adminToken=token;
   try{
     if(token)sessionStorage.setItem(adminSessionStorageKey,token);
@@ -17,6 +21,8 @@ function currentAdminToken(){
 }
 const featureStyles=document.createElement('style');
 featureStyles.textContent=`
+.home-cards{margin-block-start:19px}
+.atlas-application{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
 .site-back{align-items:center;flex-wrap:wrap}
 .site-sticky .site-back .admin-link{
   box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
@@ -46,13 +52,15 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   --drawer-top:max(12px,env(safe-area-inset-top));
   --drawer-edge:max(12px,env(safe-area-inset-right));
   --drawer-bottom:max(12px,env(safe-area-inset-bottom));
+  --drawer-radius:18px;
   --drawer-ease:cubic-bezier(.22,.84,.24,1);
   position:fixed;inset:var(--drawer-top) var(--drawer-right,var(--drawer-edge)) auto auto;
   width:min(380px,calc(100vw - var(--drawer-right,var(--drawer-edge)) - 12px));
   height:calc(100% - var(--drawer-top) - var(--drawer-bottom));
   height:calc(100dvh - var(--drawer-top) - var(--drawer-bottom));
-  max-width:none;max-height:none;padding:0;border:1px solid #cbddea;border-radius:25px;
+  max-width:none;max-height:none;padding:0;border:1px solid #cbddea;border-radius:var(--drawer-radius);
   background:#f9fcff;box-shadow:0 20px 64px #142b4652;
+  isolation:isolate;
   overflow:hidden
 }
 @supports(backdrop-filter:blur(12px)){
@@ -64,7 +72,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   transition:clip-path 280ms cubic-bezier(.45,0,.65,1)
 }
 .menu-drawer[open].is-visible{
-  clip-path:inset(0 round 25px);transition:clip-path 450ms var(--drawer-ease)
+  clip-path:inset(0 round var(--drawer-radius));transition:clip-path 450ms var(--drawer-ease)
 }
 .menu-drawer::backdrop{background:#14264278;opacity:0;transition:opacity 240ms ease}
 .menu-drawer.is-visible::backdrop{opacity:1;transition-duration:360ms}
@@ -144,7 +152,7 @@ document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
   ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
-  ['space-quiz',120],['chat',0]
+  ['space-quiz',120],['records',60],['chat',0]
 ]);
 const publicPageRequests=new Map();
 const warmPageReads=new Map();
@@ -187,16 +195,63 @@ function invalidatePageData(path){
   warmPageReads.delete(path);
   try{pageSnapshotStorage(path).removeItem(snapshotKey(path));}catch{}
 }
+const adminPageReads={
+  about:[['admin/config','POST']],
+  announcement:[['settings']],
+  calendar:[['calendar']],
+  chat:[['chat-status'],['chat']],
+  events:[['countdowns?scope=admin']],
+  feedback:[['feedback']],
+  inventory:[['inventory']],
+  meeting:[['settings']],
+  members:[['admin/config','POST'],['members']],
+  photos:[['photos?firstPreviews=8']],
+  procedures:[['procedures']],
+  quiz:[['admin/quiz','POST']],
+  records:[['records']]
+};
+const adminReadKey=(url,method)=>method+' '+url.pathname+url.search;
+let adminPreload;
+function fetchGateway(input,options,token){
+  const url=new URL(input,location.href);
+  const headers=new Headers(options.headers);
+  if(token)headers.set('Authorization','Bearer '+token);
+  const credentials=url.origin===location.origin?'omit':'same-origin';
+  return fetch(input,{...options,headers,credentials,redirect:'error'});
+}
+function preloadAdmin(page,token){
+  if(!Object.hasOwn(adminPageReads,page))return;
+  if(adminPreload?.page===page&&adminPreload.token===token&&performance.now()-adminPreload.started<5000)return;
+  adminPreload?.controller.abort();
+  const controller=new AbortController();
+  const requests=new Map();
+  adminPreload={page,token,started:performance.now(),controller,requests};
+  for(const [path,method='GET'] of adminPageReads[page]){
+    const url=new URL('/api/'+path,sitesOrigin);
+    const request=fetchGateway(url,{method,cache:'no-store',signal:controller.signal},token).catch(()=>null);
+    requests.set(adminReadKey(url,method),request);
+  }
+}
 async function pagesFetch(input, options = {}) {
   const url = new URL(input,location.href);
   if (url.origin !== sitesOrigin || !url.pathname.startsWith('/api/')) return fetch(input,options);
-  const headers = new Headers(options.headers);
-  const token=/^\/admin(?:\/|$)/.test(pagePath())?currentAdminToken():'';
-  if(token)headers.set('Authorization','Bearer '+token);
-  const credentials=url.origin===location.origin?'omit':'same-origin';
-  const response=await fetch(input,{...options,headers,credentials,redirect:'error'});
-  if(response.ok&&options.method&&options.method!=='GET'&&url.pathname.startsWith('/api/inventory')){
-    invalidatePageData('inventory');
+  const token=isAdminPage()?currentAdminToken():'';
+  const method=options.method??'GET';
+  const preload=adminPreload;
+  const key=adminReadKey(url,method);
+  let response;
+  if(token&&preload?.token===token&&pagePath().replace(/\/$/,'')==='/admin/'+preload.page&&
+    performance.now()-preload.started<5000&&options.body===undefined){
+    const pending=preload.requests.get(key);
+    if(pending){
+      preload.requests.delete(key);
+      response=await pending;
+    }
+  }
+  response??=await fetchGateway(input,options,token);
+  if(response.ok&&method!=='GET'){
+    if(url.pathname.startsWith('/api/inventory'))invalidatePageData('inventory');
+    if(url.pathname==='/api/records'||url.pathname.startsWith('/api/records/'))invalidatePageData('records');
   }
   if(response.status===401&&token&&token===verifiedAdminToken&&token===adminToken){
     setAdminToken('');
@@ -272,7 +327,7 @@ document.addEventListener('click', event=>{
   const current=pagePath().replace(/\/$/,'')||'/';
   if(url.origin===location.origin&&!link.hasAttribute('download')&&
      !/^\/admin(?:\/|$)/.test(current)&&publicRoutes.has(destination)&&
-     (publicRoutes.has(current)||destination==='/photos'||destination==='/guide')&&!url.search&&
+     (publicRoutes.has(current)||destination==='/photos'||destination==='/guide'||destination==='/atlas')&&!url.search&&
      (!url.hash||destination==='/guide')){
     if(destination===current&&location.hash===url.hash){
       event.preventDefault();
@@ -418,7 +473,8 @@ function updateHomeDetails(){
   pinned.innerHTML=pinnedStrip();
   bindHomeDetails(pinned);
 }
-function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス 2026<br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
+const currentJstYear=()=>new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric'}).format(new Date());
+function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
 const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p>場所　${esc(data.location||"—")}</p><div><strong>特記事項</strong><div class="meeting-notes">${esc(data.meeting||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
 async function show(id,settingsReadBefore){
   const item=id.startsWith('countdown-')?countdowns.find(event=>String(event.id)===id.slice(10)&&!eventExpired(event)):null;
@@ -496,7 +552,7 @@ async function fetchSettings(){
     return true;
   }catch{return false}
 }
-async function loadNews(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/news');news=r.ok?await r.json():[]}catch{news=[]}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?18:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
+async function loadNews(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/news');news=r.ok?await r.json():[]}catch{news=[]}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?15:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
 async function weather(detail=false){try{let r=await pagesFetch('https://api.open-meteo.com/v1/forecast?latitude=35.665&longitude=140.012&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo');if(!r.ok)throw 0;let j=await r.json(),c=j.current,d=j.daily,t=`${wxLabel(c.weather_code)}　${Math.round(c.temperature_2m)}℃`;if(document.getElementById('wxText'))document.getElementById('wxText').textContent=t;if(document.getElementById('wxIcon'))document.getElementById('wxIcon').innerHTML=wxIcon(c.weather_code);if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').innerHTML=`<div class="weather-main"><span class="weather-big">${wxIcon(c.weather_code)}</span><div><b>${wxLabel(c.weather_code)}</b><strong>${Math.round(c.temperature_2m)}℃</strong><span>体感 ${Math.round(c.apparent_temperature)}℃</span></div></div><div class="weather-grid"><div><small>今日の最高 / 最低</small><b>${Math.round(d.temperature_2m_max[0])}℃ / ${Math.round(d.temperature_2m_min[0])}℃</b></div><div><small>湿度</small><b>${Math.round(c.relative_humidity_2m)}%</b></div><div><small>降水量</small><b>${c.precipitation} mm</b></div><div><small>風速</small><b>${c.wind_speed_10m} km/h</b></div></div><p class="hint">茜浜近隣地点の現在値　予報値（取得時刻 ${new Date(c.time).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}）</p>`}catch{if(document.getElementById('wxText'))document.getElementById('wxText').textContent='取得できません';if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').textContent='現在の天気を取得できません。'}}function wxIcon(c){return lineIcon(c===0?'sun':c>=51?'rain':'weather')}function wxLabel(c){if(c===0)return'快晴';if(c<=2)return'晴れ';if(c===3)return'くもり';if(c>=51&&c<=67||c>=80&&c<=82)return'雨';if(c>=71&&c<=77)return'雪';if(c>=95)return'雷雨';return'天気情報'}
 function weatherLinks(){
   const link=(name,url)=>`<a class="secondary" href="${url}" target="_blank" rel="noopener noreferrer">${name} ↗</a>`;
@@ -654,7 +710,7 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','太陽系シミュレーター ATLAS'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -836,6 +892,7 @@ function admin(page){
   };
   const token=currentAdminToken();
   if(!token){bindPagesLogin(login,open);return;}
+  preloadAdmin(page,token);
   if(token===verifiedAdminToken){open();return;}
   const status=login.querySelector('#err');
   const button=login.querySelector('button');
@@ -1295,7 +1352,7 @@ function menuMarkup(){
     ? '<img class="menu-atlas-icon" src="/ATLAS/icons/icon-192.png?v=round1" width="28" height="28" alt="">'
     : lineIcon(icon)}</span>`;
   const linkMarkup=([href,icon,label],style='')=>{
-    const destination=href==='/atlas'?atlasLaunchUrl:'/HERCULES'+href;
+    const destination='/HERCULES'+href+(href==='/atlas'?'/':'');
     return `<a href="${destination}"${style}${current===href?' aria-current="page"':''}>${menuIcon(icon)}${label}</a>`;
   };
   const links=menuSections.map((section,index)=>{
@@ -1381,6 +1438,7 @@ document.addEventListener('click',event=>{
       if(previous)setMenuGroup(previous,false);
     }
     setMenuGroup(toggle,!expanded);
+    if(!expanded)warmMenuLink(document.getElementById(toggle.getAttribute('aria-controls')).querySelector('a[href="/HERCULES/records"]'));
     return;
   }
   if(event.target.matches('.menu-drawer'))closeSiteMenu(event.target);
@@ -3617,12 +3675,18 @@ async function renderRecords(){
     <p id="recordsStatus" role="status">記録を読み込み中…</p><div class="records-track" id="recordsTrack"></div>
   </main></div>`;
   const status=document.getElementById('recordsStatus');
-  try {
-    const records=await api('records');
+  const track=document.getElementById('recordsTrack');
+  const paint=records=>{
     status.textContent=records.length?'':'登録された記録はありません。';
-    document.getElementById('recordsTrack').innerHTML=recordTimeline(records);
+    track.innerHTML=recordTimeline(records);
+  };
+  const previous=recentPageData('records');
+  if(Array.isArray(previous))paint(previous);
+  try {
+    const records=await readPageData('records');
+    if(status.isConnected&&JSON.stringify(previous)!==JSON.stringify(records))paint(records);
   } catch(error) {
-    status.textContent=error.message;
+    if(status.isConnected&&!Array.isArray(previous))status.textContent=error.message;
   }
 }
 
@@ -3824,9 +3888,18 @@ document.addEventListener('change',event=>{
   const input=event.target.closest('input[data-pin-event]');
   if(input)pinCountdown(Number(input.dataset.pinEvent),input.checked);
 });
+function launchAtlas(){
+  document.title='3D太陽系シミュレーター | ヘラクレス';
+  const frame=document.createElement('iframe');
+  frame.className='atlas-application';
+  frame.title='3D太陽系シミュレーター ATLAS';
+  frame.src=atlasLaunchUrl;
+  frame.allowFullscreen=true;
+  document.getElementById('app').replaceChildren(frame);
+}
 const publicRoutes=new Map([
   ['/',renderHome],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
-  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',()=>location.replace(atlasLaunchUrl)],['/guide',()=>renderGuide('/guide')],
+  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
 function publicPath(path){
@@ -3902,7 +3975,6 @@ function initializePage(){
   }
   if(path==='/calendar')void renderCalendar();
   else if(path==='/planet-calendar')renderPlanetCalendar();
-  else if(path==='/records')void renderRecords();
   else if(path==='/guide/home-screen'||(path.startsWith('/guide/home-screen/')&&
     [guideDevices,homeScreenGuides].some(guides=>Object.hasOwn(guides,path.slice('/guide/home-screen/'.length)))))renderGuide(path);
   else void renderHome();
@@ -3917,6 +3989,8 @@ setInterval(()=>{
     countdowns=countdowns.filter(event=>!eventExpired(event));
     if(document.getElementById('homeEvents'))updateHomeDetails();
   }
+  const year=document.getElementById('herculesYear');
+  if(year)year.textContent=currentJstYear();
   document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
   document.querySelectorAll('[data-meeting-status]').forEach(node=>{node.innerHTML=meetingBadge()});
 },30000);
@@ -3926,7 +4000,7 @@ if(!document.documentElement.hasAttribute('data-meeting-offline')){
   else window.addEventListener('load',registerShell,{once:true});
 }
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
-  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat'};
+  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat','/HERCULES/records':'records'};
 function warmMenuLink(link){
   if(!link?.isConnected||isAdminPage())return;
   const pathname=new URL(link.href).pathname.replace(/\/$/,'');
@@ -3955,7 +4029,12 @@ document.addEventListener('pointerout',event=>{
   clearTimeout(menuHoverTimer);
   menuHoverLink=null;
 },{passive:true});
-document.addEventListener('pointerdown',prefetchMenuPage,{passive:true});
+document.addEventListener('pointerdown',event=>{
+  prefetchMenuPage(event);
+  const link=event.target.closest('.ops-nav a');
+  const token=link&&currentAdminToken();
+  if(token&&token===verifiedAdminToken)preloadAdmin(publicPath(new URL(link.href).pathname).slice(7),token);
+},{passive:true});
 document.addEventListener('focusin',prefetchMenuPage);
 document.addEventListener('pointerdown',event=>{
   if(event.target.closest('[data-open-announcement]'))void loadAnnouncements();
