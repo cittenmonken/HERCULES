@@ -210,6 +210,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   [data-desktop-ui="future"] .menu-drawer-head{background:#e2f5fa}
 }
 `;
+featureStyles.textContent += "\n@media(min-width:900px){\n[data-desktop-ui=\"future\"] :is(.ops-card,.stats-grid>section,.guide-section,.feature-stack>section,.planet-panel,.records-space,dialog){background:linear-gradient(145deg,#f8fdff,#e5f3fa);border:1px solid #86b7c9;border-top:2px solid #278c9f;border-radius:6px 24px;box-shadow:0 12px 28px #123e5a18}\n[data-desktop-ui=\"future\"] :is(input,select,textarea){border:1px solid #86b7c9;border-radius:4px 12px;background:#f8fdff;color:#102e4b}\n[data-desktop-ui=\"future\"] :is(.feature-stack,.stats-grid) h2{border-inline-start:3px solid #278c9f;padding-inline-start:10px}\n[data-desktop-ui=\"future\"] :is(th,summary){background:#dceff5}\n}\n@media(min-width:900px) and (prefers-reduced-motion:no-preference){\n[data-desktop-ui=\"future\"] :is(.line-icon,.menu-icon,.menu-atlas-icon){transition:transform .25s cubic-bezier(.2,.8,.3,1.4)}\n[data-desktop-ui=\"future\"] :is(a,button,.card):is(:hover,:focus-visible) :is(.line-icon,.menu-icon,.menu-atlas-icon){transform:translateY(-3px) rotate(-8deg) scale(1.12)}\n}\n#galleryViewerImage{cursor:zoom-in;transition:transform .2s ease;transform-origin:center}\n#galleryViewerImage[data-zoom=\"true\"]{max-height:none!important;width:180%!important;max-width:none!important;cursor:zoom-out}\n@media(prefers-reduced-motion:reduce){#galleryViewerImage{transition:none}}\n";
 document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
@@ -2113,6 +2114,11 @@ function initPhotoGallery(manage=false){
   };
   more.onclick=()=>void load(true);
   const viewer=byId('galleryViewer'), enlarged=byId('galleryViewerImage');
+  enlarged.addEventListener('dblclick',event=>{event.preventDefault();if(event.sourceCapabilities?.firesTouchEvents)return;enlarged.dataset.zoom=String(enlarged.dataset.zoom!=='true');});
+  let lastPhotoTap=0;
+  enlarged.addEventListener('pointerup',event=>{if(event.pointerType!=='touch')return;const now=performance.now();if(now-lastPhotoTap<300){enlarged.dataset.zoom=String(enlarged.dataset.zoom!=='true');lastPhotoTap=0;}else lastPhotoTap=now;});
+  viewer.addEventListener('close',()=>{delete enlarged.dataset.zoom;lastPhotoTap=0;});
+  enlarged.addEventListener('dblclick',()=>{viewer.style.overflow='auto';});
   const original=byId('galleryOriginal'), deletionRequest=byId('galleryDeletionRequest');
   const requestStatus=byId('galleryRequestStatus');
   let displayedPhoto='';
