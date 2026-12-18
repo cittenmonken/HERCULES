@@ -775,7 +775,7 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/chat','chat','チャット','chat'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -1407,7 +1407,7 @@ const menuSections=[
   {label:'活動・予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
   {label:'部の情報・手続き',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
   {path:'/photos'},
-  {label:'部内交流',icon:'chat',paths:['/chat','/ikenbako']},
+  {label:'部内交流',icon:'chat',paths:['/ikenbako']},
   {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
   {label:'その他',icon:'link',paths:['/external-services','/guide','/admin']}
 ];
@@ -1589,7 +1589,7 @@ async function noticeCount(type,readBefore,kind){
   }catch{}
 }
 
-const notificationCategories={announcement:'運営のお知らせ',meeting:'観測会',chat:'チャット',inventory:'物品管理',members:'部員統計',records:'実績・記録'};
+const notificationCategories={announcement:'運営のお知らせ',meeting:'観測会',inventory:'物品管理',members:'部員統計',records:'実績・記録'};
 function setupNotificationControls(){
   const button=document.getElementById('announcementNotification');
   const status=document.getElementById('announcementNotificationStatus');
@@ -1783,7 +1783,7 @@ function renderGuide(path){
         <p id="desktopUiStatus" class="hint" role="status"></p>
       </section>
       <section class="guide-section"><h2>ホーム画面に追加</h2>${installed?'<p>追加済み</p>':`<p>ヘラクレスをホーム画面のアイコンから開けるようにします。</p><a class="primary" href="${base}">追加手順を見る →</a>`}</section>
-      ${installed?`<section class="guide-section" id="herculesNotifications"><h2>ヘラクレスの通知</h2><p>チャットの新着通知を受け取るには、通知をオンにして「チャット」を選んでください。</p><fieldset id="notificationCategories" hidden><legend>受け取る通知</legend>${Object.entries(notificationCategories).map(([key,label])=>`<label><input type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset><button type="button" class="primary" id="announcementNotification">通知を有効にする</button><p class="hint" id="announcementNotificationStatus" role="status"></p>
+      ${installed?`<section class="guide-section" id="herculesNotifications"><h2>ヘラクレスの通知</h2><p>受け取りたい通知のカテゴリーを選択してください。</p><fieldset id="notificationCategories" hidden><legend>受け取る通知</legend>${Object.entries(notificationCategories).map(([key,label])=>`<label><input type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset><button type="button" class="primary" id="announcementNotification">通知を有効にする</button><p class="hint" id="announcementNotificationStatus" role="status"></p>
       <p class="hint" id="unreadNoticeCount"></p><a class="secondary" href="/HERCULES/?notice=meeting">観測会・お知らせを見る →</a></section>
       <section class="guide-section"><h2>観測会のオフライン閲覧</h2><p>端末に保存した日時・集合場所・特記事項を開けます。</p><a class="secondary" href="${offlineMeetingPath}">観測会の保存情報を見る →</a></section>`:''}
       <section class="guide-section"><h2>本サイトの公開範囲</h2>
@@ -1792,7 +1792,7 @@ function renderGuide(path){
         <ul><li>当部が運営する全てのサービスへのアクセス拒否</li><li>訴訟および損害賠償 等</li></ul>
       </section>
       <section class="guide-section"><h2>セキュリティーについて</h2>
-        <p>　本サイトの閲覧に氏名やメールアドレスの入力は不要です。チャットや物品管理などでは、機能の提供に必要な入力情報を保存します。</p>
+        <p>　本サイトの閲覧に氏名やメールアドレスの入力は不要です。物品管理などでは、機能の提供に必要な入力情報を保存します。</p>
         <p>　全部員に安全にご利用いただくために、利用者は以下を厳守してください。</p>
         <ul><li>部員でない人へのURLの共有をしないこと</li><li>不正アクセス、不正改竄 等の行為をしないこと</li><li>サーバーに負荷を与える 等の行為をしないこと</li></ul>
       </section>
@@ -2729,7 +2729,10 @@ async function renderMembers(){
     const count=value=>value==null?'-':value+' 名';
     const rows=(items,format)=>items.map(({name,count})=>`<li><span>${esc(name)}</span><strong>${format(count)}</strong></li>`).join('');
     const faculties=new Map();
+    const masters=[];
+    const masterName=name=>/^M(?:[12])?$/i.test(String(name??'').trim());
     for(const row of departments){
+      if(masterName(row.name)){masters.push(row);continue;}
       const name=facultyFor(row);
       if(!faculties.has(name))faculties.set(name,[]);
       faculties.get(name).push(eligibleMemberRow(row,yearNow));
@@ -2739,7 +2742,7 @@ async function renderMembers(){
     }
     const details=[];
     const addDetail=row=>details.push(row)-1;
-    for(const row of facultyStats)if(!faculties.has(row.name))faculties.set(row.name,[]);
+    for(const row of facultyStats)if(!masterName(row.name)&&!faculties.has(row.name))faculties.set(row.name,[]);
     const facultyRows=Array.from(faculties,([name,items])=>{
       const stats=facultyStats.find(row=>row.name===name);
       const intakeStart=sharedIntake(items,'intakeStart'),intakeEnd=sharedIntake(items,'intakeEnd');
@@ -2768,6 +2771,7 @@ async function renderMembers(){
     };
     content.innerHTML=`<h1>総部員数 <span>${count(total)}</span></h1><div class="stats-grid">
       <section><h2>学部学科別</h2>${facultyRows}</section>
+      ${countsSection('修士専攻別',masters,['M'],true)}
       ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'],true)}
       ${countsSection('回生別',cohorts,['一回生','二回生','三回生','四回生','五回生','六回生'])}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
     content.insertAdjacentHTML('beforeend',`<dialog id="memberDetail" class="ops-card edit-dialog" aria-labelledby="memberDetailTitle" style="width:min(92vw,460px)">
@@ -4029,7 +4033,7 @@ function launchAtlas(){
   document.getElementById('app').replaceChildren(frame);
 }
 const publicRoutes=new Map([
-  ['/',renderHome],['/calendar',renderCalendar],['/chat',renderChat],['/members',renderMembers],['/procedures',renderProcedures],
+  ['/',renderHome],['/calendar',renderCalendar],['/members',renderMembers],['/procedures',renderProcedures],
   ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
@@ -4131,7 +4135,7 @@ if(!document.documentElement.hasAttribute('data-meeting-offline')){
   else window.addEventListener('load',registerShell,{once:true});
 }
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
-  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/chat':'chat','/HERCULES/records':'records',
+  '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/records':'records',
   '/HERCULES/calendar':'calendar','/HERCULES/guide':'settings'};
 function warmMenuLink(link){
   if(!link?.isConnected||isAdminPage())return;
