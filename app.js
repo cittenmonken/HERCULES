@@ -211,11 +211,32 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 }
 `;
 featureStyles.textContent += "\n@media(min-width:900px){\n[data-desktop-ui=\"future\"] :is(.ops-card,.stats-grid>section,.guide-section,.feature-stack>section,.planet-panel,.records-space,dialog){background:linear-gradient(145deg,#f8fdff,#e5f3fa);border:1px solid #86b7c9;border-top:2px solid #278c9f;border-radius:6px 24px;box-shadow:0 12px 28px #123e5a18}\n[data-desktop-ui=\"future\"] :is(input,select,textarea){border:1px solid #86b7c9;border-radius:4px 12px;background:#f8fdff;color:#102e4b}\n[data-desktop-ui=\"future\"] :is(.feature-stack,.stats-grid) h2{border-inline-start:3px solid #278c9f;padding-inline-start:10px}\n[data-desktop-ui=\"future\"] :is(th,summary){background:#dceff5}\n}\n@media(min-width:900px) and (prefers-reduced-motion:no-preference){\n[data-desktop-ui=\"future\"] :is(.line-icon,.menu-icon,.menu-atlas-icon){transition:transform .25s cubic-bezier(.2,.8,.3,1.4)}\n[data-desktop-ui=\"future\"] :is(a,button,.card):is(:hover,:focus-visible) :is(.line-icon,.menu-icon,.menu-atlas-icon){transform:translateY(-3px) rotate(-8deg) scale(1.12)}\n}\n#galleryViewerImage{cursor:zoom-in;transition:transform .2s ease;transform-origin:center}\n#galleryViewerImage[data-zoom=\"true\"]{max-height:none!important;width:180%!important;max-width:none!important;cursor:zoom-out}\n@media(prefers-reduced-motion:reduce){#galleryViewerImage{transition:none}}\n";
+featureStyles.textContent+=`
+.bus-timetable{grid-column:1/-1;align-self:start;height:auto;min-height:0}
+.bus-timetable h2{margin:0 0 12px}
+.bus-timetable select{min-height:44px;margin-inline-start:8px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit}
+#busTimetableResult{margin-top:10px}
+#busTimetableResult a{display:inline-flex;align-items:center;min-height:44px}
+.menu-icon{display:inline-grid;place-items:center;flex:none}
+@media(prefers-reduced-motion:no-preference){
+  .menu-drawer :is(a,.menu-group-toggle):is(:hover,:focus-visible,:active) > .menu-icon{
+    animation:menu-icon-hop .38s ease-out
+  }
+  .menu-group-toggle[aria-expanded=true] + .menu-group-content .menu-icon{
+    animation:menu-icon-hop .38s ease-out calc(var(--menu-icon-index,0) * 45ms) backwards
+  }
+  @keyframes menu-icon-hop{
+    0%,100%{transform:none}
+    45%{transform:translateY(-4px) rotate(-10deg) scale(1.1)}
+    72%{transform:rotate(5deg)}
+  }
+}
+`;
 document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
   ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
-  ['space-quiz',120],['records',60],['chat',0],['calendar',30]
+  ['space-quiz',120],['records',60],['calendar',30]
 ]);
 const publicPageRequests=new Map();
 const warmPageReads=new Map();
@@ -262,7 +283,6 @@ const adminPageReads={
   about:[['admin/config','POST']],
   announcement:[['settings']],
   calendar:[['calendar']],
-  chat:[['chat-status'],['chat']],
   events:[['countdowns?scope=admin']],
   feedback:[['feedback']],
   inventory:[['inventory']],
@@ -423,7 +443,7 @@ const paths={
  photos:'M3 5h18v14H3z M6 16l4-5 3 3 2-2 3 4 M15 8h.01',
   link:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
  menu:'M4 6h16M4 12h16M4 18h16',home:'m3 10 9-7 9 7v10H3zM9 20v-7h6v7',
- admin:'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',chat:'M4 4h16v12H9l-5 4z',
+ admin:'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',bus:'M5 17V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v11H5Zm0-5h14M7 17v3m10-3v3M8 15h1m6 0h1',
  feedback:'M3 6h18v14H3zM3 7l9 7 9-7',members:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-5-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-4a4 4 0 0 1 0 8',
  procedures:'M6 3h9l4 4v14H6zM14 3v5h5m-9 4h5m-5 4h5',meeting:'m3 10 14-6 2 5-14 6zM10 13l-4 8m6-9 5 9m-5-9v9',
  newMoon:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z M9 12h6',fullMoon:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z',
@@ -539,7 +559,7 @@ function updateHomeDetails(){
 }
 const jstYearFormat=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric'});
 const currentJstYear=()=>jstYearFormat.format(new Date());
-function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
+function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}${busTimetableCard()}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
 const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p>場所　${esc(data.location||"—")}</p><div><strong>特記事項</strong><div class="meeting-notes">${esc(data.meeting||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
 async function show(id,settingsReadBefore){
   const item=id.startsWith('countdown-')?countdowns.find(event=>String(event.id)===id.slice(10)&&!eventExpired(event)):null;
@@ -778,7 +798,7 @@ const atlasLaunchUrl='/ATLAS/?from=hercules';
 const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
-  ['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
+  ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
 ]);
 function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
@@ -790,14 +810,117 @@ async function api(path,method='GET',body,galleryState){
   if(!response.ok)throw Error(result.error||'操作できませんでした。');
   return result;
 }
+const busStations=[
+  ['shin-narashino','新習志野発'],
+  ['tsudanuma','津田沼発']
+];
+const busApiPath=station=>'bus-timetable/'+station;
+function busTimetableCard(){
+  return `<section class="card bus-timetable" aria-labelledby="busTimetableTitle">
+    <h2 class="card-head" id="busTimetableTitle"><span class="glyph">${lineIcon('bus')}</span>学バス時刻表</h2>
+    <label for="busDeparture">出発地</label>
+    <select id="busDeparture">${busStations.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select>
+    <div id="busTimetableResult" aria-live="polite"></div>
+  </section>`;
+}
+function busFileLink(station,label){
+  return `<a class="secondary" href="${sitesOrigin}/api/${busApiPath(station)}/file" target="_blank" rel="noopener">${esc(label)}の時刻表（PDF）を開く</a>`;
+}
+function initBusTimetable(){
+  const select=document.getElementById('busDeparture');
+  const output=document.getElementById('busTimetableResult');
+  let latestRead=0;
+  async function refresh(){
+    const read=++latestRead;
+    const station=select.value;
+    const label=select.selectedOptions[0].textContent;
+    output.textContent='時刻表を読み込み中…';
+    try{
+      const {file}=await readPageData(busApiPath(station));
+      if(read!==latestRead)return;
+      if(file)output.innerHTML=busFileLink(station,label);
+      else output.textContent='時刻表はまだ登録されていません。';
+    }catch{
+      if(read===latestRead)output.textContent='時刻表を取得できませんでした。';
+    }
+  }
+  select.onchange=refresh;
+  void refresh();
+}
+function busTimetableAdminPanel(){
+  return busStations.map(([station,label])=>`<section class="ops-card"><h2>${label}</h2>
+    <p id="busCurrent-${station}"></p>
+    <form id="busUpload-${station}">
+      ${field('busFile-'+station,label+'の時刻表','file','accept="application/pdf,.pdf" required')}
+      <p class="hint">PDF、最大5 MB。</p>
+      <button class="primary" type="submit">登録・差し替え</button>
+      <p id="busStatus-${station}" role="status"></p>
+    </form></section>`).join('');
+}
+function initBusTimetableAdmin(){
+  for(const [station,label] of busStations){
+    const input=document.getElementById('busFile-'+station);
+    const current=document.getElementById('busCurrent-'+station);
+    const path=busApiPath(station);
+    let latestRead=0;
+    async function refresh(){
+      const read=++latestRead;
+      try{
+        const {file}=await api(path);
+        if(read!==latestRead)return;
+        if(file)current.innerHTML=busFileLink(station,label)+'　'+esc(file.filename);
+        else current.textContent='時刻表はまだ登録されていません。';
+      }catch{
+        if(read===latestRead)current.textContent='掲載状況を取得できませんでした。';
+      }
+    }
+    bindSave('busUpload-'+station,'busStatus-'+station,async()=>{
+      await uploadPublishedFile(path,input.files[0]);
+      input.value='';
+      await refresh();
+    });
+    void refresh();
+  }
+}
+async function uploadPublishedFile(path,file){
+  if(!file)throw Error('ファイルを選択してください。');
+  if(file.size>5*1024*1024)throw Error('ファイルは5 MB以下にしてください。');
+  const response=await pagesFetch(sitesOrigin+'/api/'+path,{
+    method:'PUT',headers:{'x-calendar-filename':encodeURIComponent(file.name)},body:file
+  });
+  if(!response.ok){
+    const result=await response.json().catch(()=>null);
+    throw Error(result?.error||'登録できませんでした。');
+  }
+}
+const statusEffects=new WeakMap();
+function showStatus(output,message,temporary=true){
+  const previous=statusEffects.get(output);
+  if(previous){
+    clearTimeout(previous.timer);
+    previous.animation?.cancel();
+    statusEffects.delete(output);
+  }
+  output.textContent=message;
+  if(!temporary)return;
+  const effect={timer:setTimeout(()=>{
+    if(output.textContent!==message||!output.isConnected)return;
+    effect.animation=output.animate([{opacity:1},{opacity:0}],matchMedia('(prefers-reduced-motion: reduce)').matches?0:650);
+    effect.animation.onfinish=()=>{
+      if(output.textContent===message)output.textContent='';
+      statusEffects.delete(output);
+    };
+  },3500)};
+  statusEffects.set(output,effect);
+}
 function bindSave(id,status,save){
   const form=document.getElementById(id),output=document.getElementById(status);
   form.onsubmit=async event=>{
     event.preventDefault();
     const submit=form.querySelector('button[type=submit]');
     submit.disabled=true;
-    try{await save(form);output.textContent='保存しました。'}
-    catch(error){output.textContent=error.message}
+    try{await save(form);showStatus(output,'保存しました。')}
+    catch(error){showStatus(output,error.message,false)}
     finally{submit.disabled=false}
   };
 }
@@ -846,7 +969,7 @@ function openEventEditor(event){
     try{sessionStorage.removeItem(key)}catch{}
     await loadCountdowns();
     drawCountdownAdmin();
-    document.getElementById('saved').textContent=event?'変更を保存しました。':'イベントを追加しました。';
+    showStatus(document.getElementById('saved'),event?'変更を保存しました。':'イベントを追加しました。');
   });
   const form=document.getElementById('editorForm');
   const saveDraft=()=>{try{sessionStorage.setItem(key,JSON.stringify(read(form)))}catch{}};
@@ -870,13 +993,14 @@ function editProcedure(id){
       const fields=new FormData(form);
       await api('procedures/'+id,'PUT',{kind:fields.get('kind')??undefined,title:fields.get('editTitle'),url:fields.get('editUrl'),description:fields.get('editDescription')});
       await loadProcedureAdmin();
-      document.getElementById('procedureStatus').textContent='変更を保存しました。';
+      showStatus(document.getElementById('procedureStatus'),'変更を保存しました。');
     });
 }
 function admin(page){
   disposeCalendarViewer?.();
   const title=adminPages[page]||'運営';
   const panels={
+    'bus-timetable':busTimetableAdminPanel,
     records:recordsAdminPanel,
     inventory:()=>inventoryPanel(true),
     photos:()=>photoGallery(true),
@@ -897,8 +1021,6 @@ function admin(page){
         <p id="announcementStatus" role="status"></p>
       </form>
     </section>`,
-    chat:()=>`<section class="ops-card"><h2>投稿受付</h2><p><label><input type="checkbox" id="pauseChat" disabled> チャット投稿を一時停止する</label></p><p id="chatState" role="status"></p></section>
-      <section class="ops-card"><div class="ops-toolbar"><h2>最近の投稿</h2><button class="secondary" id="refreshChat">更新</button></div><div id="chatRows"></div><p id="chatAction" role="status"></p></section>`,
     feedback:()=>`<section class="ops-card"><h2>投稿一覧</h2><div id="feedbackRows"></div></section>`,
     events:()=>`<section class="ops-card"><div class="ops-toolbar"><h2>登録済みイベント</h2><button id="addEvent" class="primary" type="button">イベントを追加</button></div><div id="countRows"></div></section><p id="saved" role="status"></p><template id="eventFields">
       <div class="count-form">${field('title','イベント名','text','required maxlength="40"')}${field('eventUrl','イベントのURL','url')}${field('deadline','公開期限（空欄なら開催日）','date')}${field('location','開催場所','text','maxlength="200"')}
@@ -943,7 +1065,7 @@ function admin(page){
     if(elapsed!==undefined){
       const result=document.getElementById('adminOpenTime');
       result.hidden=false;
-      result.textContent=elapsed+' 秒で開きました。';
+      showStatus(result,elapsed+' 秒で開きました。');
     }
     login.hidden=true;
     document.getElementById('panel').hidden=false;
@@ -1015,14 +1137,9 @@ function initAdmin(page){
   }
   if(page==='records')initRecordsAdmin();
   if(page==='calendar')initCalendarAdmin();
+  if(page==='bus-timetable')initBusTimetableAdmin();
   if(page==='inventory')initInventory(true);
   if(page==='photos')initPhotoGallery(true);
-  if(page==='chat'){
-    document.getElementById('pauseChat').onchange=toggleChatPause;
-    document.getElementById('refreshChat').onclick=loadChatAdmin;
-    loadChatStatus();
-    loadChatAdmin();
-  }
   if(page==='feedback')loadModeration();
   if(page==='meeting'){
     loadSettings().then(ok=>{
@@ -1040,7 +1157,7 @@ function initAdmin(page){
       if(!response.ok)throw Error();
       data={...data,...body};
       document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
-      status.textContent='保存しました。';
+      showStatus(status,'保存しました。');
     }catch{status.textContent='保存できませんでした。'}
     finally{button.disabled=false}
   };
@@ -1062,7 +1179,7 @@ function initAdmin(page){
       const button=event.target.closest('[data-remove-quiz]');
       if(!button||!confirm('このシートの連携を解除しますか？'))return;
       button.disabled=true;
-      try{await api('admin/quiz','DELETE',{id:Number(button.dataset.removeQuiz)});await refresh();status.textContent='連携を解除しました。'}
+      try{await api('admin/quiz','DELETE',{id:Number(button.dataset.removeQuiz)});await refresh();showStatus(status,'連携を解除しました。')}
       catch(error){status.textContent=error.message;button.disabled=false}
     };
     bindSave('quizSheetForm','quizSheetStatus',async form=>{
@@ -1124,7 +1241,7 @@ function initAdmin(page){
       try{
         await api('admin/config','PUT',{sheetUrl:''});
         sheetUrl.value='';
-        sheetStatus.textContent='リンクの登録を解除しました。';
+        showStatus(sheetStatus,'リンクの登録を解除しました。');
         await loadMemberAdmin();
       }catch(error){
         removeSheet.disabled=false;
@@ -1159,7 +1276,6 @@ function recordActions(edit,remove,id){
 }
 async function loadProcedureAdmin(){
   const node=document.getElementById('procedureRows');
-  const finish=timeStatus(content,'読み込み中…');
   try{
     const {items}=await api('procedures');
     adminProcedures=items;
@@ -1169,43 +1285,10 @@ async function loadProcedureAdmin(){
 async function deleteProcedure(id){
   if(!confirm('この掲載項目を削除しますか？'))return;
   const output=document.getElementById('procedureStatus');
-  try{await api('procedures/'+id,'DELETE');await loadProcedureAdmin();output.textContent='削除しました。'}
+  try{await api('procedures/'+id,'DELETE');await loadProcedureAdmin();showStatus(output,'削除しました。')}
   catch(error){output.textContent=error.message}
 }
-async function loadCountdowns(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns'+(document.getElementById('countRows')?'?scope=admin':''));if(r.ok)countdowns=await r.json()}catch{}}function drawCountdownAdmin(){let box=document.getElementById('countRows');if(!box)return;box.innerHTML=countdowns.length?countdowns.map(c=>`<article class="ops-post"><div class="ops-toolbar"><b>${lineIcon(countdownIcon(c.icon))} ${esc(c.title)}${eventExpired(c)?'　<span class="hint">期限切れ</span>':''}</b>${recordActions('editEvent','deleteCountdown',c.id)}</div><p class="hint">${eventDate(c)} ${esc(c.location)} ${esc(c.organizer)}</p><label class="hint"><input type="checkbox" ${c.pinned?'checked':''} data-pin-event="${c.id}"> ヘッダー固定</label></article>`).join(''):'<p class="hint">登録済みのイベントはありません。</p>'}async function pinCountdown(id,pinned){let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({pinned})});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='ヘッダー表示を更新しました。'}}async function deleteCountdown(id){if(!confirm('このイベントを削除しますか？'))return;let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'DELETE'});if(r.ok){await loadCountdowns();drawCountdownAdmin();document.getElementById('saved').textContent='削除しました。'}}async function loadChatStatus(){
-  const input=document.getElementById('pauseChat');
-  const status=document.getElementById('chatState');
-  try{
-    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat-status',{cache:'no-store'});
-    if(!response.ok)throw Error();
-    input.checked=(await response.json()).paused;
-    input.disabled=false;
-    status.textContent=input.checked?'投稿停止中':'投稿受付中';
-  }catch{status.textContent='投稿受付の状態を取得できませんでした。'}
-}
-async function toggleChatPause(){
-  const input=document.getElementById('pauseChat');
-  const status=document.getElementById('chatState');
-  input.disabled=true;
-  try{
-    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat-status',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({paused:input.checked})});
-    if(!response.ok)throw Error();
-    status.textContent=input.checked?'投稿停止中':'投稿受付中';
-  }catch{input.checked=!input.checked;status.textContent='投稿受付の状態を変更できませんでした。'}
-  finally{input.disabled=false}
-}
-async function loadChatAdmin(){
-  const rows=document.getElementById('chatRows');
-  const refresh=document.getElementById('refreshChat');
-  refresh.disabled=true;
-  try{
-    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat',{cache:'no-store'});
-    if(!response.ok)throw Error();
-    const items=await response.json();
-    rows.innerHTML=items.length?items.reverse().map(item=>`<article class="ops-post"><div class="ops-toolbar"><time class="hint">${displayTimestamp(item.created_at)}</time><button class="secondary" data-action="deleteChat" data-record="${item.id}">削除</button></div><p><b>${esc(item.nickname||"名前なし")}</b></p><p>${esc(item.message)}</p></article>`).join(''):'<p class="hint">チャット投稿はありません。</p>';
-  }catch{rows.textContent='チャット投稿を取得できませんでした。'}
-  finally{refresh.disabled=false}
-}
+async function loadCountdowns(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns'+(document.getElementById('countRows')?'?scope=admin':''));if(r.ok)countdowns=await r.json()}catch{}}function drawCountdownAdmin(){let box=document.getElementById('countRows');if(!box)return;box.innerHTML=countdowns.length?countdowns.map(c=>`<article class="ops-post"><div class="ops-toolbar"><b>${lineIcon(countdownIcon(c.icon))} ${esc(c.title)}${eventExpired(c)?'　<span class="hint">期限切れ</span>':''}</b>${recordActions('editEvent','deleteCountdown',c.id)}</div><p class="hint">${eventDate(c)} ${esc(c.location)} ${esc(c.organizer)}</p><label class="hint"><input type="checkbox" ${c.pinned?'checked':''} data-pin-event="${c.id}"> ヘッダー固定</label></article>`).join(''):'<p class="hint">登録済みのイベントはありません。</p>'}async function pinCountdown(id,pinned){let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({pinned})});if(r.ok){await loadCountdowns();drawCountdownAdmin();showStatus(document.getElementById('saved'),'ヘッダー表示を更新しました。')}}async function deleteCountdown(id){if(!confirm('このイベントを削除しますか？'))return;let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'DELETE'});if(r.ok){await loadCountdowns();drawCountdownAdmin();showStatus(document.getElementById('saved'),'削除しました。')}}
 let feedbackItems=[];function viewFeedback(id){let x=feedbackItems.find(v=>v.id===id);if(!x)return;document.getElementById('modalContent').innerHTML=`<h2 id="modalTitle">${esc(x.category)}の意見</h2><div class="detail-box" style="white-space:pre-wrap">${esc(x.message)}</div><p class="hint">受信：${displayTimestamp(x.created_at)}</p>`;document.getElementById('modal').classList.add('show')}async function loadModeration(){
   const rows=document.getElementById('feedbackRows');
   try{
@@ -1222,17 +1305,6 @@ async function deleteFeedback(id){
     if(!response.ok)throw Error();
     loadModeration();
   }catch{alert('削除できませんでした。')}
-}
-async function deleteChat(id,button){
-  if(!confirm('このチャット投稿を削除しますか？'))return;
-  button.disabled=true;
-  const status=document.getElementById('chatAction');
-  try{
-    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE'});
-    if(!response.ok)throw Error();
-    status.textContent='投稿を削除しました。';
-    await loadChatAdmin();
-  }catch{status.textContent='投稿を削除できませんでした。';button.disabled=false}
 }
 function fill(){
   document.getElementById('meetingStatusInput').value=meetingStatus()||'pending';
@@ -1407,9 +1479,8 @@ const menuSections=[
   {label:'活動・予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
   {label:'部の情報・手続き',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
   {path:'/photos'},
-  {label:'部内交流',icon:'chat',paths:['/ikenbako']},
   {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
-  {label:'その他',icon:'link',paths:['/external-services','/guide','/admin']}
+  {label:'その他',icon:'link',paths:['/external-services','/guide','/ikenbako','/admin']}
 ];
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
@@ -1428,7 +1499,7 @@ function menuMarkup(){
     const id='siteMenuGroup'+index;
     return `<div class="menu-group"${style}>
       <button type="button" class="menu-group-toggle" aria-controls="${id}" aria-expanded="${expanded}">${menuIcon(section.icon)}${section.label}</button>
-      <div class="menu-group-content" id="${id}"${expanded?'':' inert'}><div class="menu-group-clip"><div class="menu-subitems">${section.paths.map(path=>linkMarkup(linksByPath.get(path))).join('')}</div></div></div>
+      <div class="menu-group-content" id="${id}"${expanded?'':' inert'}><div class="menu-group-clip"><div class="menu-subitems">${section.paths.map((path,index)=>linkMarkup(linksByPath.get(path),` style="--menu-icon-index:${index}"`)).join('')}</div></div></div>
     </div>`;
   }).join('');
   return `<div class="menu"><button class="menu-trigger" type="button" aria-label="メニューを開く" aria-haspopup="dialog" aria-controls="siteMenu" aria-expanded="false" data-menu-open>${lineIcon('menu')}</button>
@@ -1737,7 +1808,7 @@ function bindDesktopUi(content){
     const status=content.querySelector('#desktopUiStatus');
     try{
       localStorage.setItem(desktopUiKey,desktopUi);
-      status.textContent='表示設定を保存しました。';
+      showStatus(status,'表示設定を保存しました。');
     }catch{
       status.textContent='このページに設定を適用しました。端末に保存できませんでした。';
     }
@@ -2466,7 +2537,7 @@ function initPhotoGallery(manage=false){
       form.reset();
       selection=[];
       result.textContent='';
-      notice.textContent=`${photos.length}枚の登録が完了しました（${seconds()} 秒）。`;
+      showStatus(notice,`${photos.length}枚の登録が完了しました（${seconds()} 秒）。`);
       notice.hidden=false;
       uploadDialog.close();
       firstPages.clear();
@@ -2651,14 +2722,9 @@ function initCalendarAdmin(){
     remove.hidden=!file;
   }
   bindSave('calendarUpload','calendarStatus',async()=>{
-    const file=input.files[0];
-    if(!file)throw Error('ファイルを選択してください。');
-    if(file.size>5*1024*1024)throw Error('ファイルは5 MB以下にしてください。');
     remove.disabled=true;
     try{
-      const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/calendar',{method:'PUT',headers:{'x-calendar-filename':encodeURIComponent(file.name)},body:file});
-      const result=await response.json();
-      if(!response.ok)throw Error(result.error||'登録できませんでした。');
+      await uploadPublishedFile('calendar',input.files[0]);
       input.value='';
       await refresh();
     }finally{remove.disabled=false}
@@ -2671,7 +2737,7 @@ function initCalendarAdmin(){
     try{
       await api('calendar','DELETE');
       await refresh();
-      status.textContent='掲載を取り下げました。';
+      showStatus(status,'掲載を取り下げました。');
     }catch(error){status.textContent=error.message}
     finally{remove.disabled=false;save.disabled=false}
   };
@@ -3213,12 +3279,10 @@ function initInventory(manage=false){
   };
   const stockSource=byId('inventoryStockSource');
   const changeDate=byId('inventoryChangeDate'), holder=byId('inventoryHolder');
-  let items = null, editing = null, changing = null, busy = false, noticeTimer;
+  let items = null, editing = null, changing = null, busy = false;
   let conditions = {query:'', category:'', tag:'', where:''};
   function announce(message, temporary=false){
-    clearTimeout(noticeTimer);
-    status.textContent=message;
-    if (temporary) noticeTimer=setTimeout(()=>{status.textContent='';},3500);
+    showStatus(status,message,temporary);
   }
   const categories = {equipment:'備品',high_value:'高額物品',donated:'寄付',gear:'機材'};
   const normalize = text=>text.normalize('NFKC').toLocaleLowerCase('ja');
@@ -3676,7 +3740,7 @@ function initRecordsAdmin(){
           await api('records/'+record.id,'DELETE');
           row.remove();
           if (!list.querySelector('[data-record-id]')) list.textContent='登録された記録はありません。';
-          listStatus.textContent='「'+record.title+'」を削除しました。';
+          showStatus(listStatus,'「'+record.title+'」を削除しました。');
         } catch(error) {
           listStatus.textContent=error.message;
           for(const control of row.querySelectorAll('button')) control.disabled=false;
@@ -3711,7 +3775,7 @@ function initRecordsAdmin(){
     try {
       await api(editing?'records/'+editing:'records',editing?'PUT':'POST',{date:date.value,category:category.value,title:title.value,details:details.value,activityType:activityType.value});
       dialog.close();
-      listStatus.textContent='保存しました。';
+      showStatus(listStatus,'保存しました。');
       try { await refresh(); }
       catch { listStatus.textContent='保存しました。一覧を更新するにはページを再読み込みしてください。'; }
     } catch(error) { status.textContent=error.message; }
@@ -3838,175 +3902,13 @@ async function sendFeedback(event){
   try{
     await api('feedback','POST',{category,message:original.trim()});
     if(input.value===original)input.value='';
-    status.textContent='送信しました。ありがとうございます。（'+finish()+'）';
+    showStatus(status,'送信しました。ありがとうございます。（'+finish()+'）');
   }catch(error){status.textContent=error.message+'（'+finish()+'）';}
   finally{submit.disabled=false;}
 }
 async function renderFeedback(){document.title='意見箱 | ヘラクレス';document.getElementById('app').innerHTML=`<div class="shell">${siteHeader()}<main class="chat-wrap"><section class="feedback"><h1>意見箱</h1><p class="hint">ページへの要望や気づいた点を匿名で送れます。個人情報は入力しないでください。</p><form id="feedbackForm"><div class="field"><label for="feedbackCategory">カテゴリー</label><select id="feedbackCategory"><option>改善の提案</option><option>不具合の報告</option><option>掲載情報の修正</option><option>その他</option></select></div><div class="field"><span id="feedbackMessageHeading">意見内容（1,000字以内）</span><textarea id="feedbackMessage" aria-labelledby="feedbackMessageHeading" maxlength="1000" required></textarea></div><button class="primary" type="submit">意見を送る</button><span id="feedbackStatus" class="hint" aria-live="polite"></span></form></section></main></div>`;document.getElementById('feedbackForm').onsubmit=sendFeedback;
 }
 let nickname='';
-async function renderChat(){
-  document.title='チャット | ヘラクレス';
-  document.getElementById('app').innerHTML=`<div class="shell">${siteHeader()}
-    <main class="chat-wrap chat-page"><section class="ops-card" aria-label="チャット">
-      <div id="chatList" class="chat-list" aria-live="polite"></div><form id="chatForm" class="chat-form"><textarea id="chatMessage" maxlength="500" placeholder="メッセージを入力（500字以内）" aria-label="メッセージ" required></textarea><button class="primary" disabled>送信</button></form><p id="chatStatus" class="hint" role="status"></p></section>
-      <section class="ops-card nickname-settings" aria-label="ニックネーム設定"><div class="ops-toolbar"><p class="hint" id="nicknameStatus" role="status"></p><div class="chat-setting-actions"><button type="button" class="secondary" id="editNickname">ニックネームを設定</button>${isWebApp()?'<a class="admin-link" href="/HERCULES/guide#herculesNotifications">チャットの通知設定</a>':''}</div></div></section></main></div>`;
-  const form=document.getElementById('chatForm'),submit=form.querySelector('button'),status=document.getElementById('nicknameStatus');
-  try{nickname=(localStorage.getItem('hercules-nickname')||'').trim().slice(0,24)}catch{}
-  const update=()=>{
-    const ready=!!nickname;
-    submit.disabled=!ready;
-    status.textContent=ready?'表示名 '+nickname:'投稿するにはニックネームを設定してください。';
-  };
-  document.getElementById('editNickname').onclick=()=>openEditor('ニックネームを設定',
-    field('nickname','ニックネーム','text','maxlength="24" required'),{nickname},form=>{
-      const value=new FormData(form).get('nickname').trim();
-      if(!value)throw Error('ニックネームを入力してください。');
-      nickname=value;
-      try{localStorage.setItem('hercules-nickname',nickname)}catch{}
-      update();
-    });
-  form.onsubmit=sendChat;
-  const input=document.getElementById('chatMessage');
-  input.enterKeyHint='send';
-  let composing=false;
-  input.oncompositionstart=()=>{composing=true;};
-  input.oncompositionend=()=>{composing=false;};
-  input.onkeydown=event=>{
-    if(event.key!=='Enter'||event.shiftKey||event.isComposing||composing||event.keyCode===229)return;
-    event.preventDefault();
-    if(!event.repeat&&!submit.disabled&&!chatSending)form.requestSubmit();
-  };
-  setupChatActions();
-  update();
-  const box=document.getElementById('chatList');
-  chatMarkup='';
-  chatHolding=false;
-  if(Date.now()-chatLoadedAt<10000)renderChatItems(box);
-  void loadChat();
-  const poll=()=>{
-    if(!box.isConnected)return;
-    if(!document.hidden)void loadChat();
-    setTimeout(poll,3000);
-  };
-  setTimeout(poll,3000);
-}
-const chatDeleteTokens=new Map();
-const chatDeleteKey=id=>'hercules-chat-delete-'+id;
-function chatDeleteToken(id){
-  try{return localStorage.getItem(chatDeleteKey(id))||chatDeleteTokens.get(id)}catch{return chatDeleteTokens.get(id)}
-}
-function setupChatActions(){
-  const box=document.getElementById('chatList');
-  let press;
-  function cancelPress(){
-    if(!press)return;
-    clearTimeout(press.timer);
-    press=null;
-    chatHolding=false;
-  }
-  function remove(id){
-    void removeOwnChat(id);
-  }
-  box.onpointerdown=event=>{
-    if(!event.isPrimary||event.button!==0||event.target.closest('button'))return;
-    const message=event.target.closest('[data-own-chat]');
-    if(!message)return;
-    cancelPress();
-    const {clientX:x,clientY:y,pointerId}=event;
-    chatHolding=true;
-    press={x,y,pointerId,timer:setTimeout(()=>{
-      cancelPress();
-      remove(Number(message.dataset.ownChat));
-    },550)};
-  };
-  box.onpointermove=event=>{
-    if(press?.pointerId===event.pointerId&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>12)cancelPress();
-  };
-  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,event=>{
-    if(press?.pointerId===event.pointerId)cancelPress();
-  });
-  box.addEventListener('scroll',cancelPress,{passive:true});
-  box.oncontextmenu=event=>{
-    if(event.target.closest('[data-own-chat]'))event.preventDefault();
-  };
-  box.onclick=event=>{
-    const button=event.target.closest('[data-chat-delete]');
-    if(button)remove(Number(button.dataset.chatDelete));
-  };
-}
-let chatRemoving=false;
-async function removeOwnChat(id){
-  const token=chatDeleteToken(id);
-  if(chatRemoving||!token||!confirm('この投稿を削除しますか？'))return;
-  const status=document.getElementById('chatStatus');
-  chatRemoving=true;
-  try{
-    const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/chat/'+id,{method:'DELETE',headers:{'x-chat-delete-token':token}});
-    if(!response.ok)throw new Error((await response.json()).error||'削除できませんでした。');
-    chatDeleteTokens.delete(id);
-    try{localStorage.removeItem(chatDeleteKey(id))}catch{}
-    recentChat.delete(id);
-    chatItems=chatItems.filter(item=>item.id!==id);
-    status.textContent='削除しました。';
-    if(document.activeElement?.dataset.chatDelete===String(id))document.getElementById('chatMessage')?.focus();
-    await loadChat();
-  }catch(error){status.textContent=error.message;}
-  finally{chatRemoving=false;}
-}
-let chatHolding=false,chatSending=false,chatMarkup='',chatItems=[],chatLoadedAt=0;
-const recentChat=new Map();
-async function loadChat(){
-  const box=document.getElementById('chatList');
-  if(!box)return;
-  try{
-    const items=await readPageData('chat');
-    if(!box.isConnected)return;
-    chatItems=items;
-    chatLoadedAt=Date.now();
-    for(const item of chatItems)recentChat.delete(item.id);
-    renderChatItems(box);
-  }catch{
-    if(!chatMarkup)box.innerHTML='<p class="hint">チャットを読み込めません。時間をおいて再読み込みしてください。</p>';
-  }
-}
-function renderChatItems(box){
-    if(!box?.isConnected)return;
-    const items=[...chatItems,...recentChat.values()].sort((a,b)=>a.id-b.id);
-    const markup=items.length?items.map(message=>{
-      const own=Boolean(chatDeleteToken(message.id));
-      return `<div class="chat-msg"${own?` data-own-chat="${message.id}"`:''}><b>${esc(message.nickname||'名前なし')}</b><br>${esc(message.message)}<span class="chat-time">${displayTimestamp(message.created_at)}</span>${own?`<button class="secondary chat-delete-access" type="button" data-chat-delete="${message.id}">この投稿を削除</button>`:''}</div>`;
-    }).join(''):'<p class="hint">まだ投稿はありません。最初のメッセージをどうぞ。</p>';
-    if(chatHolding||box.contains(document.activeElement)||markup===chatMarkup)return;
-    const nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;
-    box.innerHTML=chatMarkup=markup;
-    if(nearBottom)box.scrollTop=box.scrollHeight;
-}
-async function sendChat(event){
-  event.preventDefault();
-  const status=document.getElementById('chatStatus'), input=document.getElementById('chatMessage');
-  const original=input.value, message=original.trim();
-  if(chatSending||!message||!nickname)return;
-  chatSending=true;
-  const finish=timeStatus(status,'送信中…');
-  const sentNickname=nickname;
-  try{
-    const response=await pagesFetch(sitesOrigin+'/api/chat',{method:'POST',headers:{'content-type':'text/plain;charset=UTF-8'},body:JSON.stringify({message,nickname:sentNickname})});
-    const result=await response.json();
-    if(!response.ok)throw new Error(result.error||'送信できませんでした。');
-    if(Number.isSafeInteger(result.id)&&result.deleteToken){
-      chatDeleteTokens.set(result.id,result.deleteToken);
-      try{localStorage.setItem(chatDeleteKey(result.id),result.deleteToken)}catch{}
-    }
-    if(input.value===original)input.value='';
-    if(Number.isSafeInteger(result.id)){
-      recentChat.set(result.id,{id:result.id,message,nickname:sentNickname,created_at:result.created_at||new Date().toISOString()});
-      renderChatItems(document.getElementById('chatList'));
-    }
-    status.textContent='送信しました。（'+finish()+'）';
-  }catch(error){status.textContent=error.message+'（'+finish()+'）';}
-  finally{chatSending=false;}
-}
 document.addEventListener('click',event=>{
   const button=event.target.closest('button[data-action]');
   if(!button)return;
@@ -4016,7 +3918,7 @@ document.addEventListener('click',event=>{
   if(action==='reload'){location.reload();return}
   const id=Number(button.dataset.record);
   if(!Number.isSafeInteger(id)||id<0)return;
-  const handlers={editEvent,deleteCountdown,editProcedure,deleteProcedure,deleteChat,deleteFeedback,viewFeedback};
+  const handlers={editEvent,deleteCountdown,editProcedure,deleteProcedure,deleteFeedback,viewFeedback};
   if(Object.hasOwn(handlers,action))handlers[action](id,button);
 });
 document.addEventListener('change',event=>{
@@ -4062,6 +3964,7 @@ async function renderHome(){
   if(!settingsUpdated&&previous?.settings)data={...data,...previous.settings};
   if(Array.isArray(previous?.countdowns))countdowns=previous.countdowns;
   render();
+  initBusTimetable();
   const shell=document.getElementById('app').firstElementChild;
   updateAnnouncementBadge();
   const homeRequest=readPageData('home');

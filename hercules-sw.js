@@ -5,11 +5,11 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
-const shellCache='hercules-pages-shell-v4';
-const previousShellCache='hercules-pages-shell-v3';
+const shellCache='hercules-pages-shell-v5';
+const previousShellCache='hercules-pages-shell-v4';
 const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
-const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','chat','photos','ikenbako','external-services']
+const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','photos','ikenbako','external-services']
   .map(path=>'/HERCULES/'+(path?path+'/':'')));
 const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp','/HERCULES/quiz-exam20-20261202.json']);
 const assetRequests=new Map();
@@ -124,11 +124,11 @@ function updateUnread(work){
 self.addEventListener('push',event=>{
   let payload;
   try{payload=event.data?.json();}catch{}
+  if(payload?.kind==='chat')return;
   const id=noticeId.test(payload?.id)?payload.id:crypto.randomUUID();
   const notices={
     meeting:['観測会の情報が更新されました。','/HERCULES/?notice=meeting'],
     announcement:['運営からのお知らせが更新されました。','/HERCULES/?notice=announcement'],
-    chat:['チャットに新しい投稿があります。','/HERCULES/chat'],
     inventory:['物品管理が更新されました。','/HERCULES/inventory'],
     members:['部員統計が更新されました。','/HERCULES/members'],
     records:['実績・記録が更新されました。','/HERCULES/records']
