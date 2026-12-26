@@ -519,7 +519,7 @@ function pinnedStrip(){
   const items=countdowns.filter(event=>event.pinned);
   return items.length?`<nav class="pinned-strip" aria-label="ヘッダー固定イベント">${items.map(event=>`<button class="pin-chip" data-detail="countdown-${event.id}">${lineIcon(countdownIcon(event.icon))} ${esc(event.title)}${event.showCountdown?'　'+countDown(event):''}</button>`).join('')}</nav>`:'';
 }
-function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}</section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
+function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}<button type="button" class="card-foot secondary" data-detail="news">タップして詳細 →</button></section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
 function meetingFriday(now=new Date()){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
   const part=type=>Number(parts.find(p=>p.type===type).value);
@@ -795,7 +795,7 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真','photos'],['/external-services','link','外部リンク'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真共有','photos'],['/external-services','link','外部リンク'],['/university','about','大学の情報','university'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -849,7 +849,7 @@ function initBusTimetable(){
 }
 function busTimetableAdminPanel(){
   return busStations.map(([station,label])=>`<section class="ops-card"><h2>${label}</h2>
-    <p id="busCurrent-${station}"></p>
+    <p id="busCurrent-${station}" role="status"></p>
     <form id="busUpload-${station}">
       ${field('busFile-'+station,label+'の時刻表','file','accept="application/pdf,.pdf" required')}
       <p class="hint">PDF、最大5 MB。</p>
@@ -865,6 +865,7 @@ function initBusTimetableAdmin(){
     let latestRead=0;
     async function refresh(){
       const read=++latestRead;
+      current.textContent='情報を取得中…';
       try{
         const {file}=await api(path);
         if(read!==latestRead)return;
@@ -919,6 +920,7 @@ function bindSave(id,status,save){
     event.preventDefault();
     const submit=form.querySelector('button[type=submit]');
     submit.disabled=true;
+    showStatus(output,'保存中…',false);
     try{await save(form);showStatus(output,'保存しました。')}
     catch(error){showStatus(output,error.message,false)}
     finally{submit.disabled=false}
@@ -1021,7 +1023,7 @@ function admin(page){
         <p id="announcementStatus" role="status"></p>
       </form>
     </section>`,
-    feedback:()=>`<section class="ops-card"><h2>投稿一覧</h2><div id="feedbackRows"></div></section>`,
+    feedback:()=>`<section class="ops-card"><h2>投稿一覧</h2><p id="feedbackStatus" role="status"></p><div id="feedbackRows"></div></section>`,
     events:()=>`<section class="ops-card"><div class="ops-toolbar"><h2>登録済みイベント</h2><button id="addEvent" class="primary" type="button">イベントを追加</button></div><div id="countRows"></div></section><p id="saved" role="status"></p><template id="eventFields">
       <div class="count-form">${field('title','イベント名','text','required maxlength="40"')}${field('eventUrl','イベントのURL','url')}${field('deadline','公開期限（空欄なら開催日）','date')}${field('location','開催場所','text','maxlength="200"')}
       ${field('date','開催日','date','required')}${field('time','開始時刻（日本時間）','time')}${field('organizer','主催者サイトの表示タイトル／主催名','text','maxlength="200"')}${field('organizerUrl','主催者サイトのURL','url')}${field('mapTitle','地図の表示タイトル','text','maxlength="200"')}${field('mapUrl','地図のURL','url','placeholder="https://…"')}
@@ -1039,6 +1041,7 @@ function admin(page){
     procedures:()=>`<section class="ops-card"><h2>追加</h2><form id="procedureForm">${procedureKindField()}${field('title','名称','text','required maxlength="80"')}${field('url','リンク先URL','url','required placeholder="https://…"')}
       <div class="field"><label for="description">説明</label><textarea id="description" name="description" maxlength="500"></textarea></div>
       <button class="primary" type="submit">追加</button></form></section><section class="ops-card"><h2>登録済みの手続き</h2><div id="procedureRows"></div></section><p id="procedureStatus" role="status"></p>`,
+    university:universityAdminPanel,
     about:()=>`<section class="ops-card"><form id="aboutForm"><div class="field"><label for="siteDescription">ヘラクレスについて</label><textarea id="siteDescription" rows="8" maxlength="3000"></textarea></div><button type="submit" class="primary" disabled>保存</button><p id="aboutStatus" role="status"></p></form></section>`,
     members:()=>`<section class="ops-card"><h2>メンテナンス</h2><form id="memberMaintenanceForm">
       <p><label><input id="membersMaintenance" type="checkbox" disabled> メンテナンスモードを有効にする</label></p>
@@ -1196,10 +1199,14 @@ function initAdmin(page){
       await loadProcedureAdmin();
     });
   }
+  if(page==='university')void initUniversityAdmin();
   if(page==='about'){
     const form=document.getElementById('aboutForm');
+    const status=document.getElementById('aboutStatus');
+    status.textContent='情報を取得中…';
     api('admin/config','POST').then(config=>{
       document.getElementById('siteDescription').value=config.description??defaultDescription;
+      status.textContent='';
       form.querySelector('button').disabled=false;
     }).catch(error=>{document.getElementById('aboutStatus').textContent=error.message});
     bindSave('aboutForm','aboutStatus',()=>api('admin/config','PUT',{description:document.getElementById('siteDescription').value}));
@@ -1291,20 +1298,27 @@ async function deleteProcedure(id){
 async function loadCountdowns(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns'+(document.getElementById('countRows')?'?scope=admin':''));if(r.ok)countdowns=await r.json()}catch{}}function drawCountdownAdmin(){let box=document.getElementById('countRows');if(!box)return;box.innerHTML=countdowns.length?countdowns.map(c=>`<article class="ops-post"><div class="ops-toolbar"><b>${lineIcon(countdownIcon(c.icon))} ${esc(c.title)}${eventExpired(c)?'　<span class="hint">期限切れ</span>':''}</b>${recordActions('editEvent','deleteCountdown',c.id)}</div><p class="hint">${eventDate(c)} ${esc(c.location)} ${esc(c.organizer)}</p><label class="hint"><input type="checkbox" ${c.pinned?'checked':''} data-pin-event="${c.id}"> ヘッダー固定</label></article>`).join(''):'<p class="hint">登録済みのイベントはありません。</p>'}async function pinCountdown(id,pinned){let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({pinned})});if(r.ok){await loadCountdowns();drawCountdownAdmin();showStatus(document.getElementById('saved'),'ヘッダー表示を更新しました。')}}async function deleteCountdown(id){if(!confirm('このイベントを削除しますか？'))return;let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/countdowns/'+id,{method:'DELETE'});if(r.ok){await loadCountdowns();drawCountdownAdmin();showStatus(document.getElementById('saved'),'削除しました。')}}
 let feedbackItems=[];function viewFeedback(id){let x=feedbackItems.find(v=>v.id===id);if(!x)return;document.getElementById('modalContent').innerHTML=`<h2 id="modalTitle">${esc(x.category)}の意見</h2><div class="detail-box" style="white-space:pre-wrap">${esc(x.message)}</div><p class="hint">受信：${displayTimestamp(x.created_at)}</p>`;document.getElementById('modal').classList.add('show')}async function loadModeration(){
   const rows=document.getElementById('feedbackRows');
+  const status=document.getElementById('feedbackStatus');
+  status.textContent='情報を取得中…';
   try{
     const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/feedback');
     if(!response.ok)throw Error();
     feedbackItems=await response.json();
     rows.innerHTML=feedbackItems.length?feedbackItems.map(item=>`<article class="ops-post"><div class="ops-toolbar"><b>${esc(item.category)}</b><time class="hint">${displayTimestamp(item.created_at)}</time></div><p>${esc(item.message)}</p><div class="ops-toolbar"><button class="secondary" data-action="viewFeedback" data-record="${item.id}">詳細</button><button class="secondary" data-action="deleteFeedback" data-record="${item.id}">削除</button></div></article>`).join(''):'<p class="hint">意見箱への投稿はありません。</p>';
-  }catch{rows.textContent='意見箱の投稿を取得できませんでした。'}
+    status.textContent='';
+  }catch{status.textContent='意見箱の投稿を取得できませんでした。';}
 }
 async function deleteFeedback(id){
-  if(!confirm('この意見を削除しますか？'))return;
+  const status=document.getElementById('feedbackStatus');
+  if(status.dataset.deleting||!confirm('この意見を削除しますか？'))return;
+  status.dataset.deleting='true';
+  status.textContent='削除中…';
   try{
     const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/feedback/'+id,{method:'DELETE'});
     if(!response.ok)throw Error();
-    loadModeration();
-  }catch{alert('削除できませんでした。')}
+    await loadModeration();
+  }catch{status.textContent='削除できませんでした。';}
+  finally{delete status.dataset.deleting;}
 }
 function fill(){
   document.getElementById('meetingStatusInput').value=meetingStatus()||'pending';
@@ -1476,11 +1490,13 @@ document.addEventListener('click',event=>{
 });
 const menuSections=[
   {path:'/'},
-  {label:'活動・予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
-  {label:'部の情報・手続き',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
+  {label:'予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
   {path:'/photos'},
+  {path:'/external-services'},
   {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
-  {label:'その他',icon:'link',paths:['/external-services','/guide','/ikenbako','/admin']}
+  {label:'部の情報',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
+  {path:'/university'},
+  {label:'その他',icon:'link',paths:['/guide','/ikenbako','/admin']}
 ];
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
@@ -1671,7 +1687,20 @@ function setupNotificationControls(){
   }
   const categories=document.getElementById('notificationCategories');
   const choices=[...categories.querySelectorAll('input')];
-  let manager,subscription,key;
+  let manager,subscription,key,ready=false;
+  const preferencesKey='hercules-notification-preferences-v1';
+  function localPreferences(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(preferencesKey));
+      return Array.isArray(saved?.categories)?saved:null;
+    }catch{return null;}
+  }
+  function remember(categories,pending){
+    try{localStorage.setItem(preferencesKey,JSON.stringify({categories,pending}));}catch{}
+  }
+  function applyPreferences(categories){
+    for(const choice of choices)choice.checked=categories.includes(choice.value);
+  }
   async function preferences(categories){
     const headers={'content-type':'application/json'};
     const registration=subscription.toJSON();
@@ -1683,34 +1712,45 @@ function setupNotificationControls(){
     }
     if(!response.ok)throw new Error('Preferences unavailable');
     const saved=await response.json();
-    for(const choice of choices)choice.checked=saved.categories.includes(choice.value);
+    applyPreferences(saved.categories);
+    remember(saved.categories,false);
   }
-  categories.onchange=async event=>{
+  categories.onchange=async()=>{
+    if(!ready||!subscription)return;
+    const selected=choices.filter(choice=>choice.checked).map(choice=>choice.value);
+    remember(selected,true);
     categories.disabled=button.disabled=true;
+    status.textContent='保存中…';
     try{
-      await preferences(choices.filter(choice=>choice.checked).map(choice=>choice.value));
+      await preferences(selected);
       refresh();
     }catch{
-      event.target.checked=!event.target.checked;
+      ready=false;
       refresh();
-      status.textContent='通知の種類を保存できませんでした。';
-    }finally{categories.disabled=false;}
+      status.textContent='端末に保存しました。通知の種類を同期するには再読み込みしてください。';
+    }
   };
   const refresh=()=>{
     categories.hidden=!subscription;
-    button.textContent=subscription?'通知をオフにする':'通知を有効にする';
+    categories.disabled=!ready;
+    button.textContent=!ready?'通知設定を再読み込み':subscription?'通知をオフにする':'通知を有効にする';
     status.textContent=subscription?'通知はオンです。':Notification.permission==='denied'?
       '通知が拒否されています。端末の通知設定を確認してください。':'通知はオフです。';
-    button.disabled=!subscription&&(!key||Notification.permission==='denied');
+    button.disabled=ready&&!subscription&&(!key||Notification.permission==='denied');
   };
   const prepare=async()=>{
+    ready=false;
+    categories.disabled=button.disabled=true;
+    status.textContent='情報を取得中…';
     try{
       const registration=await webAppWorker();
       manager=registration.pushManager;
       subscription=await manager.getSubscription();
       if(subscription){
-        refresh();
-        await preferences();
+        const saved=localPreferences();
+        if(saved)applyPreferences(saved.categories);
+        categories.hidden=!saved;
+        await preferences(saved?.pending?saved.categories:undefined);
       }
       if(!subscription){
         const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/push/key');
@@ -1718,6 +1758,7 @@ function setupNotificationControls(){
         const {publicKey}=await response.json();
         key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
       }
+      ready=true;
       refresh();
       void noticeCount('count-notices');
     }catch{
@@ -1729,7 +1770,7 @@ function setupNotificationControls(){
   button.onclick=async()=>{
     if(!isWebApp())return;
     button.disabled=true;
-    if(!subscription&&!key){await prepare();return;}
+    if(!ready){await prepare();return;}
     try{
       if(subscription){
         const old=subscription;
@@ -1749,9 +1790,10 @@ function setupNotificationControls(){
         throw error;
       }
       subscription=latest;
-      await preferences();
+      await preferences(localPreferences()?.categories);
       refresh();
     }catch{
+      if(subscription)ready=false;
       refresh();
       if(Notification.permission!=='denied')status.textContent='通知設定を変更できませんでした。もう一度お試しください。';
     }
@@ -1853,6 +1895,7 @@ function renderGuide(path){
         </div>
         <p id="desktopUiStatus" class="hint" role="status"></p>
       </section>
+      <section class="guide-section"><h2>大学の情報</h2><div class="feature-links"><a class="secondary" href="/HERCULES/university">施設情報を見る</a><a class="secondary" href="/HERCULES/admin/university">施設情報の設定</a></div></section>
       <section class="guide-section"><h2>ホーム画面に追加</h2>${installed?'<p>追加済み</p>':`<p>ヘラクレスをホーム画面のアイコンから開けるようにします。</p><a class="primary" href="${base}">追加手順を見る →</a>`}</section>
       ${installed?`<section class="guide-section" id="herculesNotifications"><h2>ヘラクレスの通知</h2><p>受け取りたい通知のカテゴリーを選択してください。</p><fieldset id="notificationCategories" hidden><legend>受け取る通知</legend>${Object.entries(notificationCategories).map(([key,label])=>`<label><input type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset><button type="button" class="primary" id="announcementNotification">通知を有効にする</button><p class="hint" id="announcementNotificationStatus" role="status"></p>
       <p class="hint" id="unreadNoticeCount"></p><a class="secondary" href="/HERCULES/?notice=meeting">観測会・お知らせを見る →</a></section>
@@ -2717,8 +2760,11 @@ function initCalendarAdmin(){
   const remove=document.getElementById('calendarRemove');
   const status=document.getElementById('calendarStatus');
   async function refresh(){
-    const {file}=await api('calendar');
-    document.getElementById('calendarCurrent').innerHTML=file?`<p class="calendar-file">${esc(file.filename)}</p>${calendarLink('掲載中のファイルを開く')}`:'<p>カレンダーはまだ登録されていません。</p>';
+    const current=document.getElementById('calendarCurrent');
+    current.setAttribute('role','status');
+    current.textContent='情報を取得中…';
+    const {file}=await api('calendar').catch(error=>{current.textContent='';throw error;});
+    current.innerHTML=file?`<p class="calendar-file">${esc(file.filename)}</p>${calendarLink('掲載中のファイルを開く')}`:'<p>カレンダーはまだ登録されていません。</p>';
     remove.hidden=!file;
   }
   bindSave('calendarUpload','calendarStatus',async()=>{
@@ -2734,6 +2780,7 @@ function initCalendarAdmin(){
     const save=document.querySelector('#calendarUpload button[type=submit]');
     remove.disabled=true;
     save.disabled=true;
+    showStatus(status,'取り下げ中…',false);
     try{
       await api('calendar','DELETE');
       await refresh();
@@ -2790,25 +2837,27 @@ function sharedIntake(items,key){
 }
 async function renderMembers(){
   const content=featurePage('部員統計');
-  const draw=({total=null,faculties:facultyStats=[],departments=[],grades=[],cohorts=[]}={},message='')=>{
+  const draw=({total=null,faculties:facultyStats=[],departments=[],grades=[]}={},message='')=>{
     const yearNow=academicYear();
     const count=value=>value==null?'-':value+' 名';
     const rows=(items,format)=>items.map(({name,count})=>`<li><span>${esc(name)}</span><strong>${format(count)}</strong></li>`).join('');
-    const faculties=new Map();
-    const masters=[];
+    const faculties=new Map(), masters=new Map();
     const masterName=name=>/^M(?:[12])?$/i.test(String(name??'').trim());
+    const graduateGroup=name=>masterName(name)||/大学院|研究科|修士|博士前期/.test(name??'');
     for(const row of departments){
-      if(masterName(row.name)){masters.push(row);continue;}
-      const name=facultyFor(row);
-      if(!faculties.has(name))faculties.set(name,[]);
-      faculties.get(name).push(eligibleMemberRow(row,yearNow));
+      const graduate=graduateGroup(row.faculty)||masterName(row.name)||/専攻$/.test(row.name);
+      const groups=graduate?masters:faculties;
+      const name=graduate?(row.faculty&&!masterName(row.faculty)?row.faculty:'課程未分類'):facultyFor(row);
+      if(!groups.has(name))groups.set(name,[]);
+      const item=graduate?{...row,name:masterName(row.name)?'専攻未分類':row.name}:eligibleMemberRow(row,yearNow);
+      groups.get(name).push(item);
     }
     if(!departments.length){
       for(const [name,items] of Object.entries(facultyCatalog))faculties.set(name,items.map(name=>({name,count:null})));
     }
     const details=[];
     const addDetail=row=>details.push(row)-1;
-    for(const row of facultyStats)if(!masterName(row.name)&&!faculties.has(row.name))faculties.set(row.name,[]);
+    for(const row of facultyStats)if(!graduateGroup(row.name)&&!faculties.has(row.name))faculties.set(row.name,[]);
     const facultyRows=Array.from(faculties,([name,items])=>{
       const stats=facultyStats.find(row=>row.name===name);
       const intakeStart=sharedIntake(items,'intakeStart'),intakeEnd=sharedIntake(items,'intakeEnd');
@@ -2825,10 +2874,18 @@ async function renderMembers(){
           return group.length?{name:grade.name,...aggregate(group)}:grade;
         })};
       }
-      const id=addDetail(detail);
-      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail({...row,isDepartment:true})}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)}</strong></li>`).join('');
+      const id=addDetail({...detail,undergraduate:true});
+      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail({...row,undergraduate:true})}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)}</strong></li>`).join('');
       return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem"><span class="faculty-count"><span>${esc(name)}</span><strong>${count(facultyTotal)}</strong></span></summary><ul>${listed}</ul></details>
         <button class="secondary" type="button" aria-label="${esc(name)}の詳細" data-member-detail="${id}" style="position:absolute;inset-block-start:8px;inset-inline-end:0;padding:6px 9px">詳細</button></div>`;
+    }).join('');
+    const graduateRows=Array.from(masters,([name,items])=>{
+      const stats=facultyStats.find(row=>row.name===name);
+      const counts=items.filter(row=>Number.isSafeInteger(row.count));
+      const total=stats?.count??(counts.length?counts.reduce((sum,row)=>sum+row.count,0):null);
+      const listed=items.map(row=>`<li><button type="button" data-member-detail="${addDetail(row)}" style="border:0;background:none;padding:4px 0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:3px">${esc(row.name)}</button><strong>${count(row.count)}</strong></li>`).join('');
+      return `<div style="position:relative"><details><summary style="min-height:36px;padding-inline-end:5rem"><span class="faculty-count"><span>${esc(name)}</span><strong>${count(total)}</strong></span></summary><ul>${listed}</ul></details>
+        <button class="secondary" type="button" aria-label="${esc(name)}の詳細" data-member-detail="${addDetail({...stats,name,count:total})}" style="position:absolute;inset-block-start:8px;inset-inline-end:0;padding:6px 9px">詳細</button></div>`;
     }).join('');
     const countsSection=(title,items,emptyNames,hasDetails=false)=>{
       const values=items.length?items:emptyNames.map(name=>({name,count:null}));
@@ -2837,9 +2894,8 @@ async function renderMembers(){
     };
     content.innerHTML=`<h1>総部員数 <span>${count(total)}</span></h1><div class="stats-grid">
       <section><h2>学部学科別</h2>${facultyRows}</section>
-      ${countsSection('修士専攻別',masters,['M'],true)}
-      ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'],true)}
-      ${countsSection('回生別',cohorts,['一回生','二回生','三回生','四回生','五回生','六回生'])}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
+      <section><h2>修士専攻別</h2>${graduateRows||'<p>課程・専攻の情報は未登録です。</p>'}</section>
+      ${countsSection('学年別',grades,['B1','B2','B3','B4','M1','M2'],true)}</div>${message?`<p class="hint">${esc(message)}</p>`:''}`;
     content.insertAdjacentHTML('beforeend',`<dialog id="memberDetail" class="ops-card edit-dialog" aria-labelledby="memberDetailTitle" style="width:min(92vw,460px)">
       <div class="ops-toolbar"><h2 id="memberDetailTitle"></h2><form method="dialog"><button class="secondary" type="submit">閉じる</button></form></div>
       <div id="memberDetailBody"></div></dialog>`);
@@ -2867,9 +2923,10 @@ async function renderMembers(){
         const entries=facts.filter(([,value])=>value&& !/^[-－—]+$/.test(value.trim())).map(([label,value])=>`<dt style="color:var(--muted)">${label}</dt><dd style="margin:0;white-space:pre-line">${esc(value)}</dd>`).join('');
         if(entries)body.insertAdjacentHTML('beforeend',`<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:18px 0">${entries}</dl>`);
       }
-      if(row.grades?.length){
+      const visibleGrades=row.grades?.filter(grade=>!row.undergraduate||!/^M[12]$/i.test(grade.name));
+      if(visibleGrades?.length){
         const format=(number,total)=>number==null?'-':total>0?`${number}名（${(100*number/total).toFixed(1)}%）`:`${number}名`;
-        const grades=row.grades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td><td>${count(grade.count)}</td></tr>`).join('');
+        const grades=visibleGrades.map(grade=>`<tr><th scope="row">${esc(grade.name)}</th><td>${format(grade.male,grade.count)}</td><td>${format(grade.female,grade.count)}</td><td>${count(grade.count)}</td></tr>`).join('');
         body.insertAdjacentHTML('beforeend',`<section style="margin-top:18px"><h3>学年別の男女比</h3><div style="overflow-x:auto"><table style="width:100%;text-align:center;border-spacing:6px 9px">
           <thead><tr><th scope="col">学年</th><th scope="col">男性</th><th scope="col">女性</th><th scope="col">合計</th></tr></thead><tbody>${grades}</tbody></table></div></section>`);
       }
@@ -3137,6 +3194,82 @@ const inventoryPlaceOptions = `<option value="津田沼 部室">津田沼 部室
           <option value="茜浜 部室">茜浜 部室</option>
           <option value="文化会倉庫">文化会倉庫</option>
           <option value="other">これ以外</option>`;
+const facilityFields=[
+  ['name','施設名',100],['location','場所',200],['hours','運営時間',500],['notes','備考',500]
+];
+async function renderUniversity(){
+  const content=featurePage('大学の情報');
+  content.innerHTML='<h1>大学の情報</h1><p role="status">情報を取得中…</p>';
+  const status=content.querySelector('[role=status]');
+  try{
+    const {items}=await api('university');
+    status.textContent=items.length?'':'施設情報はまだ登録されていません。';
+    for(const item of items){
+      content.insertAdjacentHTML('beforeend',`<section class="ops-card"><h2>${esc(item.name)}</h2><dl>
+        ${facilityFields.slice(1).filter(([key])=>item[key]).map(([key,label])=>
+          `<dt><strong>${label}</strong></dt><dd class="about-copy" style="margin:0 0 12px">${esc(item[key])}</dd>`).join('')}
+      </dl></section>`);
+    }
+  }catch{status.textContent='施設情報を取得できませんでした。';}
+}
+function universityAdminPanel(){
+  return `<section class="ops-card"><form id="universityForm">
+    <div id="facilityRows" class="feature-stack"></div>
+    <div class="feature-links">
+      <button class="secondary" id="addFacility" type="button" disabled>施設を追加</button>
+      <button class="primary" type="submit" disabled>保存</button>
+    </div>
+    <p id="universityStatus" role="status"></p>
+  </form></section>`;
+}
+async function initUniversityAdmin(){
+  const form=document.getElementById('universityForm');
+  const rows=document.getElementById('facilityRows');
+  const add=document.getElementById('addFacility');
+  const save=form.querySelector('[type=submit]');
+  const status=document.getElementById('universityStatus');
+  let nextId=0;
+  function appendFacility(item={}){
+    const id=nextId++;
+    rows.insertAdjacentHTML('beforeend',`<fieldset class="ops-card"><legend>施設</legend>
+      ${facilityFields.map(([key,label,max])=>{
+        const inputId='facility-'+id+'-'+key;
+        const value=esc(item[key]??'');
+        return `<div class="field"><label for="${inputId}">${label}</label>${key==='name'
+          ?`<input id="${inputId}" name="${key}" value="${value}" maxlength="${max}" required>`
+          :`<textarea id="${inputId}" name="${key}" maxlength="${max}" rows="2">${value}</textarea>`}
+        </div>`;
+      }).join('')}
+      <button type="button" class="secondary">一覧から外す</button>
+    </fieldset>`);
+    const row=rows.lastElementChild;
+    row.querySelector('button').onclick=()=>{row.remove();add.disabled=false;};
+    add.disabled=rows.children.length>=50;
+    return row;
+  }
+  status.textContent='情報を取得中…';
+  try{
+    const {items}=await api('university');
+    items.forEach(appendFacility);
+    add.disabled=rows.children.length>=50;
+    save.disabled=false;
+    status.textContent='';
+  }catch{status.textContent='施設情報を取得できませんでした。';}
+  add.onclick=()=>appendFacility().querySelector('input').focus();
+  bindSave('universityForm','universityStatus',async()=>{
+    const items=Array.from(rows.children,row=>Object.fromEntries(
+      Array.from(row.querySelectorAll('[name]'),input=>[input.name,input.value.trim()])
+    ));
+    const controls=[add,...rows.querySelectorAll('fieldset')];
+    controls.forEach(control=>control.disabled=true);
+    try{await api('university','PUT',{items});}
+    finally{
+      controls.forEach(control=>control.disabled=false);
+      add.disabled=rows.children.length>=50;
+    }
+  });
+}
+
 function inventoryPlaceValue(preset, custom){
   return preset.value==='other'?custom.value.trim():preset.value;
 }
@@ -3532,7 +3665,7 @@ function initInventory(manage=false){
   }
   async function refresh(message=''){
     const previous=items===null&&!manage?recentPageData('inventory'):undefined;
-    const finish=previous?null:timeStatus(status,'読み込み中…');
+    const finish=previous?null:timeStatus(status,'情報を取得中…');
     if(previous)populateInventory(previous);
     try {
       const result=manage||message?await api('inventory'):await readPageData('inventory');
@@ -3936,7 +4069,7 @@ function launchAtlas(){
 }
 const publicRoutes=new Map([
   ['/',renderHome],['/calendar',renderCalendar],['/members',renderMembers],['/procedures',renderProcedures],
-  ['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
+  ['/university',renderUniversity],['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
   ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
 function publicPath(path){
