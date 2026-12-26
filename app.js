@@ -155,6 +155,8 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)
 }
 .ops-list-status{min-height:1.5em;margin:8px 0 0}
+.club-notice-dialog{width:min(90vw,520px)}
+#clubNoticeLinks .pin-chip{overflow-wrap:anywhere;max-width:100%}
 .menu-drawer nav .menu-subitems{margin:2px 0 4px 26px;padding-left:10px;border-left:1px solid var(--line)}
 .menu-drawer nav .menu-subitems a{min-height:44px;font-size:.9rem;font-weight:550}
 .menu-drawer nav .menu-subitems .menu-icon{background:transparent}
@@ -471,6 +473,7 @@ const paths={
  crescent:'M4 15A8.5 8.5 0 0 0 15 4 8.5 8.5 0 1 1 4 15Z',moon:'M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z',weather:'M6 18h12a4 4 0 1 0-1-8 6 6 0 0 0-11 2 3 3 0 0 0 0 6Z',
  sun:'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
  rain:'M6 15h12a3 3 0 1 0-1-6 5 5 0 0 0-10 1 2.5 2.5 0 1 0-1 5Zm2 3-1 2m6-2-1 2m6-2-1 2',
+ school:'M3 21h18M5 21V10l7-6 7 6v11M9 21v-5h6v5M12 8v3m-1.5-1.5h3',megaphone:'M3 10v5h5l9 4V6l-9 4H3Zm4 5 2 5h3l-2-4m10-6 2-2m-2 7 2 2',
  news:'M5 3h14v18H5zM8 7h8m-8 4h8m-8 4h8',about:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 8v5m0-8h.01',
  calendar:'M4 6h16v14H4zM4 10h16M8 4v4m8-4v4',star:'m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'
 };
@@ -814,10 +817,10 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真共有','photos'],['/external-services','link','外部リンク'],['/university','about','大学の情報','university'],['/guide','about','設定・利用ガイド'],['/faq','about','Ｑ＆Ａ','faq'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真共有','photos'],['/external-services','link','外部リンク'],['/university','school','運営時間','university'],['/guide','about','設定・利用ガイド'],['/faq','about','Ｑ＆Ａ','faq'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
-  ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
-  ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
+  ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,key==='university'?'大学の情報':label]),
+  ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','システムのお知らせ'],['club-notices','部からのお知らせ'],['events','イベント'],['about','サイトの説明']
 ]);
 function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
@@ -1059,9 +1062,10 @@ function admin(page){
       <button class="primary" type="submit">確認して連携</button></form><p id="quizSheetStatus" role="status"></p></section>`,
     procedures:()=>`<section class="ops-card"><h2>追加</h2><form id="procedureForm">${procedureKindField()}${field('title','名称','text','required maxlength="80"')}${field('url','リンク先URL','url','required placeholder="https://…"')}
       <div class="field"><label for="description">説明</label><textarea id="description" name="description" maxlength="500"></textarea></div>
-      <button class="primary" type="submit">追加</button></form></section><section class="ops-card"><h2>登録済みの手続き</h2><div id="procedureRows"></div></section><p id="procedureStatus" role="status"></p>`,
+      <button class="primary" type="submit">追加</button></form></section><section class="ops-card"><h2>登録済みの手続き</h2><div id="procedureRows"></div></section><section class="ops-card"><h2>登録済みの書類</h2><div id="documentRows"></div></section><p id="procedureStatus" role="status"></p>`,
     university:universityAdminPanel,
     faq:faqAdminPanel,
+    'club-notices':clubNoticeAdminPanel,
     about:()=>`<section class="ops-card"><form id="aboutForm"><div class="field"><label for="siteDescription">ヘラクレスについて</label><textarea id="siteDescription" rows="8" maxlength="3000"></textarea></div><button type="submit" class="primary" disabled>保存</button><p id="aboutStatus" role="status"></p></form></section>`,
     members:()=>`<section class="ops-card"><h2>メンテナンス</h2><form id="memberMaintenanceForm">
       <p><label><input id="membersMaintenance" type="checkbox" disabled> メンテナンスモードを有効にする</label></p>
@@ -1221,6 +1225,7 @@ function initAdmin(page){
   }
   if(page==='university')void initUniversityAdmin();
   if(page==='faq')void initFaqAdmin();
+  if(page==='club-notices')initClubNoticeAdmin();
   if(page==='about'){
     const form=document.getElementById('aboutForm');
     const status=document.getElementById('aboutStatus');
@@ -1303,12 +1308,19 @@ function recordActions(edit,remove,id){
   return `<div class="record-actions"><button class="secondary" data-action="${edit}" data-record="${id}">編集</button><button class="secondary" data-action="${remove}" data-record="${id}">削除</button></div>`;
 }
 async function loadProcedureAdmin(){
-  const node=document.getElementById('procedureRows');
+  const groups=[
+    [document.getElementById('procedureRows'),false,'手続き'],
+    [document.getElementById('documentRows'),true,'書類'],
+  ];
   try{
     const {items}=await api('procedures');
     adminProcedures=items;
-    node.innerHTML=items.map(item=>`<article class="ops-post"><div class="ops-toolbar"><b>${item.kind==='document'?'書類':'手続き'}　${esc(item.title)}</b>${recordActions('editProcedure','deleteProcedure',item.id)}</div><p>${esc(item.description)}</p></article>`).join('')||'<p class="hint">登録済みの手続きはありません。</p>';
-  }catch(error){node.textContent=error.message}
+    for(const [node,isDocument,label] of groups){
+      const records=items.filter(item=>(item.kind==='document')===isDocument);
+      node.innerHTML=records.map(item=>`<article class="ops-post"><div class="ops-toolbar"><b>${esc(item.title)}</b>${recordActions('editProcedure','deleteProcedure',item.id)}</div><p>${esc(item.description)}</p></article>`).join('')||
+        `<p class="hint">登録済みの${label}はありません。</p>`;
+    }
+  }catch(error){for(const [node] of groups)node.textContent=error.message;}
 }
 async function deleteProcedure(id){
   if(!confirm('この掲載項目を削除しますか？'))return;
@@ -1419,9 +1431,98 @@ document.addEventListener('click',event=>{
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
 function siteHeader({home=false,adminBack=false,adminControls=false}={}){
-  return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>
+  queueMicrotask(refreshClubNotices);
+  return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
+function clubNoticeHeader(){
+  return `<div id="clubNoticeHeader" hidden>
+    <nav class="pinned-strip" aria-label="部からのお知らせ" id="clubNoticeLinks"></nav>
+    <dialog class="ops-card edit-dialog club-notice-dialog" aria-labelledby="clubNoticeTitle">
+      <div class="ops-toolbar"><h2 id="clubNoticeTitle"></h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
+      <p class="hint">部からのお知らせ</p><p class="announcement-message" id="clubNoticeMessage"></p>
+    </dialog>
+  </div>`;
+}
+async function refreshClubNotices(){
+  const header=document.getElementById('clubNoticeHeader');
+  if(!header)return;
+  const links=header.querySelector('#clubNoticeLinks');
+  try{
+    const {items}=await api('club-notices');
+    if(!header.isConnected)return;
+    links.replaceChildren();
+    for(const item of items){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='pin-chip';
+      button.innerHTML=lineIcon('megaphone')+' '+esc(item.title);
+      button.onclick=()=>{
+        header.querySelector('#clubNoticeTitle').textContent=item.title;
+        header.querySelector('#clubNoticeMessage').textContent=item.message;
+        header.querySelector('dialog').showModal();
+      };
+      links.append(button);
+    }
+    header.hidden=items.length===0;
+  }catch{
+    // Keep the last successful header contents during temporary failures.
+  }
+}
+function clubNoticeAdminPanel(){
+  return `<section class="ops-card"><div class="ops-toolbar"><h2>登録済みのお知らせ</h2>
+    <button class="primary" id="addClubNotice" type="button" disabled>お知らせを追加</button></div>
+    <p class="hint">掲載中のお知らせは各ページのヘッダーに表示されます。</p>
+    <div id="clubNoticeRows"></div><p id="clubNoticeStatus" role="status"></p></section>`;
+}
+function initClubNoticeAdmin(){
+  const rows=document.getElementById('clubNoticeRows');
+  const add=document.getElementById('addClubNotice');
+  const status=document.getElementById('clubNoticeStatus');
+  let items=[];
+  async function load(){
+    try{
+      ({items}=await api('club-notices?scope=admin'));
+      rows.innerHTML=items.map(item=>`<article class="ops-post"><div class="ops-toolbar">
+        <b>${esc(item.title)}</b><div class="feature-links">
+        <button class="secondary" type="button" data-edit-club-notice="${item.id}">編集</button>
+        <button class="secondary" type="button" data-delete-club-notice="${item.id}">削除</button></div></div>
+        <p class="hint">${item.deadline?'公開期限 '+esc(displayDate(item.deadline)):'公開期限なし'}</p></article>`).join('')||
+        '<p class="hint">登録済みのお知らせはありません。</p>';
+      add.disabled=false;
+      return true;
+    }catch(error){status.textContent=error.message;return false;}
+  }
+  function edit(item){
+    openEditor(item?'お知らせを編集':'お知らせを追加',
+      field('title','件名','text','required maxlength="80"')+
+      '<div class="field"><label for="clubNoticeBody">本文</label><textarea id="clubNoticeBody" name="message" required maxlength="2000"></textarea></div>'+
+      field('deadline','公開期限（任意・日本時間）','date'),item??{},async form=>{
+        await api(item?'club-notices/'+item.id:'club-notices',item?'PUT':'POST',Object.fromEntries(new FormData(form)));
+        if(await load())showStatus(status,'保存しました。');
+        void refreshClubNotices();
+      });
+  }
+  add.onclick=()=>edit();
+  rows.onclick=async event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    const item=items.find(record=>record.id===Number(button.dataset.editClubNotice??button.dataset.deleteClubNotice));
+    if(!item)return;
+    if(button.dataset.editClubNotice){edit(item);return;}
+    if(!confirm('このお知らせを削除しますか？'))return;
+    button.disabled=true;
+    try{
+      await api('club-notices/'+item.id,'DELETE');
+      if(await load())showStatus(status,'削除しました。');
+      void refreshClubNotices();
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+  status.textContent='お知らせを取得中…';
+  void load().then(ok=>{if(ok)status.textContent='';});
+}
+
 const announcementReadKey='hercules-announcements-read-v1';
 let announcementList=null,announcementRequest,announcementLoadedAt=0;
 const readAnnouncements=new Set();
@@ -1433,10 +1534,10 @@ try{
 }catch{}
 const announcementIsRead=item=>readAnnouncements.has(item.id)||(item.id===0&&item.message===legacyAnnouncementRead.trim());
 function announcementMarkup(){
-  return `<button class="menu-trigger announcement-trigger" type="button" data-open-announcement aria-label="運営のお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement">
+  return `<button class="menu-trigger announcement-trigger" type="button" data-open-announcement aria-label="システムのお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement">
     ${lineIcon('bell')}<span class="announcement-count" data-announcement-dot hidden aria-hidden="true"></span></button>
     <dialog class="ops-card edit-dialog" id="siteAnnouncement" aria-labelledby="siteAnnouncementTitle" style="width:min(90vw,520px)">
-      <div class="ops-toolbar"><h2 id="siteAnnouncementTitle">運営のお知らせ</h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
+      <div class="ops-toolbar"><h2 id="siteAnnouncementTitle">システムのお知らせ</h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
       <p id="siteAnnouncementStatus" role="status"></p>
       <ul class="announcement-list" id="siteAnnouncementList"></ul>
       <a class="secondary" href="/HERCULES/guide#herculesNotifications">通知設定</a>
@@ -1448,7 +1549,7 @@ function updateAnnouncementBadge(){
   if(!badge)return;
   badge.hidden=count===0;
   badge.textContent=count||'';
-  badge.closest('button').setAttribute('aria-label',count?`運営のお知らせ、未読${count}件`:'運営のお知らせ');
+  badge.closest('button').setAttribute('aria-label',count?`システムのお知らせ、未読${count}件`:'システムのお知らせ');
 }
 function renderAnnouncements(dialog,error=false){
   const status=dialog.querySelector('#siteAnnouncementStatus');
@@ -1515,9 +1616,9 @@ const menuSections=[
   {path:'/photos'},
   {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
   {label:'部の情報',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
-  {path:'/university'},
+  {label:'大学の情報',icon:'school',paths:['/university']},
   {path:'/external-services'},
-  {label:'その他',icon:'link',paths:['/guide','/faq','/ikenbako','/admin']}
+  {label:'その他',icon:'about',paths:['/guide','/faq','/ikenbako','/admin']}
 ];
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
@@ -1697,7 +1798,7 @@ async function noticeCount(type,readBefore,kind){
   }catch{}
 }
 
-const notificationCategories={announcement:'運営のお知らせ',meeting:'観測会',inventory:'物品管理',members:'部員統計',records:'実績・記録'};
+const notificationCategories={announcement:'システムのお知らせ',meeting:'観測会',inventory:'物品管理',members:'部員統計',records:'実績・記録'};
 function setupNotificationControls(){
   const button=document.getElementById('announcementNotification');
   const status=document.getElementById('announcementNotificationStatus');
@@ -1940,7 +2041,7 @@ function renderGuide(path){
   const back=device?base+'/'+family:browserStep?base:'/guide';
   const benefits=`<section class="guide-section"><h2>追加するとできること</h2>
     <ul><li>スマホやタブレットではホーム画面、MacやWindowsではDockや作成したショートカットからヘラクレスを直接開けます。</li><li>対応する端末で「ウェブアプリとして開く」を有効にすると、アドレスバーのないアプリ風の画面で使えます。</li></ul>
-    <p class="hint">対応する端末では、Webアプリで開いたときに運営のお知らせの通知を有効にできます。</p></section>`;
+    <p class="hint">対応する端末では、Webアプリで開いたときにシステムのお知らせの通知を有効にできます。</p></section>`;
   const heading=`<p><a class="secondary" href="${back}">← 戻る</a></p><h1>ホーム画面に追加</h1>`;
   if(device){
     content.innerHTML=heading+`<section class="guide-section"><h2>3　追加手順</h2><p>${device.label}</p><ol class="guide-steps">${device.steps.map(step=>`<li>${step}</li>`).join('')}</ol>
@@ -3218,8 +3319,8 @@ const facilityFields=[
   ['name','施設名',100],['location','場所',200],['hours','運営時間',500],['notes','備考',500]
 ];
 async function renderUniversity(){
-  const content=featurePage('大学の情報');
-  content.innerHTML='<h1>大学の情報</h1><p role="status">情報を取得中…</p>';
+  const content=featurePage('運営時間');
+  content.innerHTML='<h1>運営時間</h1><p role="status">情報を取得中…</p>';
   const status=content.querySelector('[role=status]');
   try{
     const {items}=await api('university');
