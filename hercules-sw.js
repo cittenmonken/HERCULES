@@ -5,8 +5,8 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
-const shellCache='hercules-pages-shell-v9';
-const previousShellCache='hercules-pages-shell-v8';
+const shellCache='hercules-pages-shell-v10';
+const previousShellCache='hercules-pages-shell-v9';
 const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
 const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','photos','ikenbako','external-services','university','faq']
