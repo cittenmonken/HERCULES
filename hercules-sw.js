@@ -5,8 +5,8 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
-const shellCache='hercules-pages-shell-v7';
-const previousShellCache='hercules-pages-shell-v6';
+const shellCache='hercules-pages-shell-v9';
+const previousShellCache='hercules-pages-shell-v8';
 const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
 const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','photos','ikenbako','external-services','university','faq']
@@ -128,7 +128,7 @@ self.addEventListener('push',event=>{
   const id=noticeId.test(payload?.id)?payload.id:crypto.randomUUID();
   const notices={
     meeting:['観測会の情報が更新されました。','/HERCULES/?notice=meeting'],
-    announcement:['運営からのお知らせが更新されました。','/HERCULES/?notice=announcement'],
+    announcement:['システムのお知らせが更新されました。','/HERCULES/?notice=announcement'],
     inventory:['物品管理が更新されました。','/HERCULES/inventory'],
     members:['部員統計が更新されました。','/HERCULES/members'],
     records:['実績・記録が更新されました。','/HERCULES/records']
