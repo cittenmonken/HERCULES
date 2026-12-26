@@ -101,7 +101,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 }
 .menu-drawer nav{
   flex:1;min-height:0;display:grid;align-content:start;gap:4px;padding:12px 14px 20px;
-  overflow:auto;overscroll-behavior:contain
+  overflow:auto;overscroll-behavior:contain;overflow-anchor:none
 }
 .menu-drawer[open] nav > :is(a,.menu-group){
   animation:none;opacity:0;transition:opacity 125ms ease
@@ -131,12 +131,30 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .menu-group-toggle[aria-expanded="true"]::after{transform:rotate(225deg)}
 .menu-group-content{
   display:grid;grid-template-rows:0fr;opacity:0;
-  transition:grid-template-rows 260ms var(--drawer-ease),opacity 150ms ease
+  transition:grid-template-rows 310ms ease-in-out,opacity 235ms ease
 }
 .menu-group-toggle[aria-expanded="true"] + .menu-group-content{
-  grid-template-rows:1fr;opacity:1;transition-duration:310ms,235ms
+  grid-template-rows:1fr;opacity:1
 }
-.menu-group-clip{min-height:0;overflow:hidden}
+.menu-group-clip{min-height:0;overflow:hidden;contain:paint}
+.home-cards .news-card-foot{
+  position:static;display:block;min-height:36px;margin:4px 0 -8px auto;padding:0;
+  border:0;border-radius:0;background:transparent;box-shadow:none;color:#457ba7;
+  font-size:12px;font-weight:700
+}
+.info-disclosures{display:grid;gap:10px}
+.info-disclosures .info-disclosures{margin-top:8px}
+.info-disclosure{margin:0}
+.info-disclosure > summary{cursor:pointer;font-weight:700;min-height:44px;padding-block:10px}
+.info-disclosure dl{margin:4px 0 0}
+.info-disclosure dd{margin:0 0 12px}
+.info-disclosure dd:last-child{margin-bottom:0}
+.info-disclosure .about-copy{overflow-wrap:anywhere}
+.ops-list-actions{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)
+}
+.ops-list-status{min-height:1.5em;margin:8px 0 0}
 .menu-drawer nav .menu-subitems{margin:2px 0 4px 26px;padding-left:10px;border-left:1px solid var(--line)}
 .menu-drawer nav .menu-subitems a{min-height:44px;font-size:.9rem;font-weight:550}
 .menu-drawer nav .menu-subitems .menu-icon{background:transparent}
@@ -285,6 +303,7 @@ const adminPageReads={
   calendar:[['calendar']],
   events:[['countdowns?scope=admin']],
   feedback:[['feedback']],
+  faq:[['faq']],
   inventory:[['inventory']],
   meeting:[['settings']],
   members:[['admin/config','POST'],['members']],
@@ -519,7 +538,7 @@ function pinnedStrip(){
   const items=countdowns.filter(event=>event.pinned);
   return items.length?`<nav class="pinned-strip" aria-label="ヘッダー固定イベント">${items.map(event=>`<button class="pin-chip" data-detail="countdown-${event.id}">${lineIcon(countdownIcon(event.icon))} ${esc(event.title)}${event.showCountdown?'　'+countDown(event):''}</button>`).join('')}</nav>`:'';
 }
-function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}<button type="button" class="card-foot secondary" data-detail="news">タップして詳細 →</button></section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
+function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}<button type="button" class="card-foot news-card-foot" data-detail="news">タップして詳細 →</button></section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
 function meetingFriday(now=new Date()){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
   const part=type=>Number(parts.find(p=>p.type===type).value);
@@ -795,7 +814,7 @@ function renderPlanetCalendar(){
   showMonth(current);
 }
 const atlasLaunchUrl='/ATLAS/?from=hercules';
-const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真共有','photos'],['/external-services','link','外部リンク'],['/university','about','大学の情報','university'],['/guide','about','設定・利用ガイド'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
+const siteLinks=[['/','home','ホーム'],['/calendar','calendar','部活行事カレンダー','calendar'],['/planet-calendar','moon','惑星カレンダー'],['/members','members','部員統計','members'],['/procedures','procedures','手続き・書類','procedures'],['/space-quiz','star','天文宇宙検定クイズ','quiz'],['/atlas','atlas','3D太陽系シミュレーター'],['/records','calendar','実績・記録','records'],['/inventory','procedures','物品管理','inventory'],['/photos','photos','写真共有','photos'],['/external-services','link','外部リンク'],['/university','about','大学の情報','university'],['/guide','about','設定・利用ガイド'],['/faq','about','Ｑ＆Ａ','faq'],['/ikenbako','feedback','意見箱','feedback'],['/admin','admin','運営']];
 const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,label]),
   ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','運営からのお知らせ'],['events','イベント'],['about','サイトの説明']
@@ -1042,6 +1061,7 @@ function admin(page){
       <div class="field"><label for="description">説明</label><textarea id="description" name="description" maxlength="500"></textarea></div>
       <button class="primary" type="submit">追加</button></form></section><section class="ops-card"><h2>登録済みの手続き</h2><div id="procedureRows"></div></section><p id="procedureStatus" role="status"></p>`,
     university:universityAdminPanel,
+    faq:faqAdminPanel,
     about:()=>`<section class="ops-card"><form id="aboutForm"><div class="field"><label for="siteDescription">ヘラクレスについて</label><textarea id="siteDescription" rows="8" maxlength="3000"></textarea></div><button type="submit" class="primary" disabled>保存</button><p id="aboutStatus" role="status"></p></form></section>`,
     members:()=>`<section class="ops-card"><h2>メンテナンス</h2><form id="memberMaintenanceForm">
       <p><label><input id="membersMaintenance" type="checkbox" disabled> メンテナンスモードを有効にする</label></p>
@@ -1200,6 +1220,7 @@ function initAdmin(page){
     });
   }
   if(page==='university')void initUniversityAdmin();
+  if(page==='faq')void initFaqAdmin();
   if(page==='about'){
     const form=document.getElementById('aboutForm');
     const status=document.getElementById('aboutStatus');
@@ -1492,11 +1513,11 @@ const menuSections=[
   {path:'/'},
   {label:'予定',icon:'calendar',paths:['/calendar','/planet-calendar']},
   {path:'/photos'},
-  {path:'/external-services'},
   {label:'クイズ・シュミレーション',icon:'star',paths:['/space-quiz','/atlas']},
   {label:'部の情報',icon:'procedures',paths:['/records','/members','/inventory','/procedures']},
   {path:'/university'},
-  {label:'その他',icon:'link',paths:['/guide','/ikenbako','/admin']}
+  {path:'/external-services'},
+  {label:'その他',icon:'link',paths:['/guide','/faq','/ikenbako','/admin']}
 ];
 function menuMarkup(){
   const current=pagePath().replace(/\/$/,'')||'/';
@@ -1895,7 +1916,6 @@ function renderGuide(path){
         </div>
         <p id="desktopUiStatus" class="hint" role="status"></p>
       </section>
-      <section class="guide-section"><h2>大学の情報</h2><div class="feature-links"><a class="secondary" href="/HERCULES/university">施設情報を見る</a><a class="secondary" href="/HERCULES/admin/university">施設情報の設定</a></div></section>
       <section class="guide-section"><h2>ホーム画面に追加</h2>${installed?'<p>追加済み</p>':`<p>ヘラクレスをホーム画面のアイコンから開けるようにします。</p><a class="primary" href="${base}">追加手順を見る →</a>`}</section>
       ${installed?`<section class="guide-section" id="herculesNotifications"><h2>ヘラクレスの通知</h2><p>受け取りたい通知のカテゴリーを選択してください。</p><fieldset id="notificationCategories" hidden><legend>受け取る通知</legend>${Object.entries(notificationCategories).map(([key,label])=>`<label><input type="checkbox" value="${key}"> ${label}</label>`).join('')}</fieldset><button type="button" class="primary" id="announcementNotification">通知を有効にする</button><p class="hint" id="announcementNotificationStatus" role="status"></p>
       <p class="hint" id="unreadNoticeCount"></p><a class="secondary" href="/HERCULES/?notice=meeting">観測会・お知らせを見る →</a></section>
@@ -3204,22 +3224,26 @@ async function renderUniversity(){
   try{
     const {items}=await api('university');
     status.textContent=items.length?'':'施設情報はまだ登録されていません。';
+    const list=document.createElement('div');
+    list.className='info-disclosures';
     for(const item of items){
-      content.insertAdjacentHTML('beforeend',`<section class="ops-card"><h2>${esc(item.name)}</h2><dl>
-        ${facilityFields.slice(1).filter(([key])=>item[key]).map(([key,label])=>
-          `<dt><strong>${label}</strong></dt><dd class="about-copy" style="margin:0 0 12px">${esc(item[key])}</dd>`).join('')}
-      </dl></section>`);
+      const fields=facilityFields.slice(1).filter(([key])=>item[key]);
+      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure"><summary>${esc(item.name)}</summary>
+        ${fields.length?`<dl>
+        ${fields.map(([key,label])=>`<dt><strong>${label}</strong></dt><dd class="about-copy">${esc(item[key])}</dd>`).join('')}
+        </dl>`:'<p class="hint">場所や運営時間はまだ登録されていません。</p>'}</details>`);
     }
+    content.append(list);
   }catch{status.textContent='施設情報を取得できませんでした。';}
 }
 function universityAdminPanel(){
   return `<section class="ops-card"><form id="universityForm">
     <div id="facilityRows" class="feature-stack"></div>
-    <div class="feature-links">
+    <div class="ops-list-actions">
       <button class="secondary" id="addFacility" type="button" disabled>施設を追加</button>
       <button class="primary" type="submit" disabled>保存</button>
     </div>
-    <p id="universityStatus" role="status"></p>
+    <p id="universityStatus" class="ops-list-status" role="status"></p>
   </form></section>`;
 }
 async function initUniversityAdmin(){
@@ -3266,6 +3290,87 @@ async function initUniversityAdmin(){
     finally{
       controls.forEach(control=>control.disabled=false);
       add.disabled=rows.children.length>=50;
+    }
+  });
+}
+
+const faqCategories=[
+  ['hercules','ヘラクレスについて'],['club','部について'],['activities','活動について'],['other','その他']
+];
+async function renderFaq(){
+  const content=featurePage('Ｑ＆Ａ');
+  content.innerHTML='<h1>Ｑ＆Ａ</h1><p role="status">Ｑ＆Ａを取得中…</p><div class="info-disclosures"></div>';
+  const status=content.querySelector('[role=status]');
+  const list=content.querySelector('.info-disclosures');
+  try{
+    const {items}=await api('faq');
+    status.textContent=items.length?'':'Ｑ＆Ａはまだ登録されていません。';
+    for(const [category,label] of faqCategories){
+      const questions=items.filter(item=>item.category===category);
+      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure">
+        <summary>${label}</summary>
+        ${questions.length?`<div class="info-disclosures">${questions.map(item=>`
+          <details class="ops-card info-disclosure"><summary>${esc(item.question)}</summary>
+          <p class="about-copy">${esc(item.answer)}</p></details>`).join('')}</div>`:
+          '<p class="hint">このカテゴリーにはまだ質問がありません。</p>'}
+      </details>`);
+    }
+  }catch{status.textContent='Ｑ＆Ａを取得できませんでした。';}
+}
+function faqAdminPanel(){
+  return `<section class="ops-card"><form id="faqForm">
+    <div id="faqRows" class="feature-stack"></div>
+    <div class="ops-list-actions">
+      <button class="secondary" id="addFaq" type="button" disabled>質問を追加</button>
+      <button class="primary" type="submit" disabled>保存</button>
+    </div>
+    <p class="ops-list-status" id="faqStatus" role="status"></p>
+  </form></section>`;
+}
+async function initFaqAdmin(){
+  const form=document.getElementById('faqForm');
+  const rows=document.getElementById('faqRows');
+  const add=document.getElementById('addFaq');
+  const save=form.querySelector('[type=submit]');
+  const status=document.getElementById('faqStatus');
+  const limit=50;
+  let nextId=0,revision=null;
+  function append(item={}){
+    const id='faq-'+nextId++;
+    rows.insertAdjacentHTML('beforeend',`<fieldset class="ops-card"><legend>質問と回答</legend>
+      <div class="field"><label for="${id}-category">カテゴリー</label>
+      <select id="${id}-category" name="category">${faqCategories.map(([value,label])=>
+        `<option value="${value}"${item.category===value?' selected':''}>${label}</option>`).join('')}</select></div>
+      <div class="field"><label for="${id}-question">質問</label>
+      <input id="${id}-question" name="question" maxlength="150" required value="${esc(item.question??'')}"></div>
+      <div class="field"><label for="${id}-answer">回答</label>
+      <textarea id="${id}-answer" name="answer" rows="4" maxlength="2000" required>${esc(item.answer??'')}</textarea></div>
+      <button type="button" class="secondary">一覧から外す</button></fieldset>`);
+    const row=rows.lastElementChild;
+    row.querySelector('button').onclick=()=>{row.remove();add.disabled=false;};
+    add.disabled=rows.children.length>=limit;
+    return row;
+  }
+  status.textContent='Ｑ＆Ａを取得中…';
+  try{
+    const data=await api('faq');
+    revision=data.revision;
+    data.items.forEach(append);
+    add.disabled=rows.children.length>=limit;
+    save.disabled=false;
+    status.textContent='';
+  }catch{status.textContent='Ｑ＆Ａを取得できませんでした。';}
+  add.onclick=()=>append().querySelector('input').focus();
+  bindSave('faqForm','faqStatus',async()=>{
+    const items=Array.from(rows.children,row=>Object.fromEntries(
+      Array.from(row.querySelectorAll('[name]'),input=>[input.name,input.value.trim()])
+    ));
+    const controls=[add,...rows.children];
+    controls.forEach(control=>control.disabled=true);
+    try{({revision}=await api('faq','PUT',{items,revision}));}
+    finally{
+      controls.forEach(control=>control.disabled=false);
+      add.disabled=rows.children.length>=limit;
     }
   });
 }
@@ -4070,7 +4175,7 @@ function launchAtlas(){
 const publicRoutes=new Map([
   ['/',renderHome],['/calendar',renderCalendar],['/members',renderMembers],['/procedures',renderProcedures],
   ['/university',renderUniversity],['/inventory',renderInventory],['/space-quiz',renderQuiz],['/atlas',launchAtlas],['/records',renderRecords],['/guide',()=>renderGuide('/guide')],
-  ['/photos',renderPhotos],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
+  ['/photos',renderPhotos],['/faq',renderFaq],['/ikenbako',renderFeedback],['/external-services',renderExternalServices]
 ]);
 function publicPath(path){
   const prefix='/HERCULES';

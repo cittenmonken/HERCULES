@@ -5,11 +5,11 @@ const unreadPath='/HERCULES/__hercules_unread__/';
 const noticeId=/^[0-9a-f-]{36}$/;
 let notificationWork=Promise.resolve();
 
-const shellCache='hercules-pages-shell-v6';
-const previousShellCache='hercules-pages-shell-v5';
+const shellCache='hercules-pages-shell-v7';
+const previousShellCache='hercules-pages-shell-v6';
 const freshFor=30*1000;
 const serveLocallyFor=24*60*60*1000;
-const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','photos','ikenbako','external-services','university']
+const shellPaths=new Set(['','guide','calendar','members','procedures','inventory','space-quiz','records','photos','ikenbako','external-services','university','faq']
   .map(path=>'/HERCULES/'+(path?path+'/':'')));
 const staticFiles=new Set(['/HERCULES/hercules-brand-symbol.webp','/HERCULES/hercules-brand-wordmark.webp','/HERCULES/quiz-exam20-20261202.json']);
 const assetRequests=new Map();
