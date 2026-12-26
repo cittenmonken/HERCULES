@@ -185,6 +185,29 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .desktop-ui-choice{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .desktop-ui-choice select{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;color:var(--ink);font:inherit}
 
+/* Keep the regular page gutters while letting wide layouts use the viewport. */
+@media(min-width:900px){
+  #app > .shell,
+  .shell :is(.chat-wrap,.admin,.records-track,.planet-panel),
+  .coming-shell > .site-sticky{max-width:none}
+}
+.brand-season-leaves{
+  position:absolute;top:calc(50% + 8px);inset-inline:-4px -28px;height:15px;pointer-events:none;
+  --leaf-shape:polygon(0 65%,20% 27%,63% 4%,100% 16%,84% 63%,44% 91%,15% 86%);
+}
+.brand-season-leaves[data-season="spring"]{--leaf-a:#90af69;--leaf-b:#e7a4b1;--leaf-c:#b9cb82}
+.brand-season-leaves[data-season="summer"]{--leaf-a:#609a70;--leaf-b:#8db56f;--leaf-c:#4c866b}
+.brand-season-leaves[data-season="autumn"]{
+  --leaf-a:#bb663c;--leaf-b:#dba544;--leaf-c:#9f5545;
+  --leaf-shape:polygon(0 54%,24% 47%,16% 18%,42% 30%,55% 0,68% 30%,93% 16%,84% 47%,100% 55%,73% 77%,54% 76%,53% 100%,46% 100%,45% 77%,22% 75%);
+}
+.brand-season-leaves[data-season="winter"]{--leaf-a:#71958a;--leaf-b:#aa946d;--leaf-c:#497a6b}
+.brand-season-leaves i{
+  position:absolute;left:var(--leaf-x);top:var(--leaf-y);width:var(--leaf-size);height:calc(var(--leaf-size) * .7);
+  background:var(--leaf-a);clip-path:var(--leaf-shape);transform:rotate(var(--leaf-angle));opacity:.78;
+}
+.brand-season-leaves i:nth-child(3n+2){background:var(--leaf-b)}
+.brand-season-leaves i:nth-child(3n){background:var(--leaf-c)}
 @media(min-width:900px){
   :root[data-desktop-ui="future"]{
     --ink:#102e4b;--muted:#4c637c;--line:#abcbd9;--blue:#d1f4fa;
@@ -1430,9 +1453,17 @@ document.addEventListener('click',event=>{
   ],{duration,fill:'backwards'}).finished.then(settle);
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
+const headerMonthFormat=new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'Asia/Tokyo'});
+function headerSeasonLeaves(now=new Date()){
+  const month=Number(headerMonthFormat.format(now));
+  const season=month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&month<=11?'autumn':'winter';
+  const leaves=[[1,6,8,-24],[10,1,6,45],[22,9,7,-10],[37,5,9,22],[52,2,6,-36],[63,8,8,51],[76,5,7,-16],[91,7,9,27],[97,1,6,-31]];
+  return `<span class="brand-season-leaves" data-season="${season}" aria-hidden="true">${leaves.map(([x,y,size,angle])=>
+    `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg"></i>`).join('')}</span>`;
+}
 function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   queueMicrotask(refreshClubNotices);
-  return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
+  return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap">${headerSeasonLeaves()}<img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
 function clubNoticeHeader(){
