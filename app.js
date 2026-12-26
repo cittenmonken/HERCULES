@@ -191,23 +191,60 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   .shell :is(.chat-wrap,.admin,.records-track,.planet-panel),
   .coming-shell > .site-sticky{max-width:none}
 }
+.site-sticky > .top{
+  position:relative;isolation:isolate;
+  margin-inline:calc(-1 * var(--header-extension,12px));
+  padding-inline:var(--header-extension,12px);
+}
+.site-sticky > .top > :not(.brand-season-leaves){position:relative;z-index:1}
+.top .header-clock{display:grid;justify-items:end;gap:1px;line-height:1.3;white-space:nowrap}
+.header-clock time{font-variant-numeric:tabular-nums}
+.header-date-short{display:none}
 .brand-season-leaves{
-  position:absolute;top:calc(50% + 8px);inset-inline:-4px -28px;height:15px;pointer-events:none;
+  position:absolute;z-index:0;inset:auto 3px 0;height:25px;overflow:hidden;pointer-events:none;
   --leaf-shape:polygon(0 65%,20% 27%,63% 4%,100% 16%,84% 63%,44% 91%,15% 86%);
 }
-.brand-season-leaves[data-season="spring"]{--leaf-a:#90af69;--leaf-b:#e7a4b1;--leaf-c:#b9cb82}
+.brand-season-leaves[data-season="spring"]{--leaf-a:#c9869e;--leaf-b:#e9a9be;--leaf-c:#f0b9ce;--leaf-shape:polygon(0 61%,17% 27%,42% 7%,65% 4%,77% 21%,93% 13%,100% 39%,83% 72%,50% 94%,19% 92%)}
 .brand-season-leaves[data-season="summer"]{--leaf-a:#609a70;--leaf-b:#8db56f;--leaf-c:#4c866b}
 .brand-season-leaves[data-season="autumn"]{
-  --leaf-a:#bb663c;--leaf-b:#dba544;--leaf-c:#9f5545;
+  --leaf-a:#bd6238;--leaf-b:#d4a230;--leaf-c:#a24441;
   --leaf-shape:polygon(0 54%,24% 47%,16% 18%,42% 30%,55% 0,68% 30%,93% 16%,84% 47%,100% 55%,73% 77%,54% 76%,53% 100%,46% 100%,45% 77%,22% 75%);
 }
-.brand-season-leaves[data-season="winter"]{--leaf-a:#71958a;--leaf-b:#aa946d;--leaf-c:#497a6b}
+.brand-season-leaves[data-season="autumn"] i:nth-child(3n+2){
+  --leaf-shape:polygon(48% 94%,49% 67%,23% 63%,3% 43%,0 21%,19% 7%,36% 3%,49% 14%,63% 3%,81% 7%,100% 23%,95% 44%,75% 63%,53% 67%,54% 98%);
+}
+.brand-season-leaves[data-season="winter"]{
+  --leaf-a:#f9fdff;--leaf-b:#e7f3fc;--leaf-c:#c6dfee;
+  --leaf-shape:ellipse(50% 40% at 50% 54%);
+}
+.brand-season-leaves[data-season="winter"]::before{
+  content:"";position:absolute;inset:auto 0 0;height:8px;
+  background:radial-gradient(ellipse at 50% 100%,#fff 30%,#e2eff9 63%,transparent 68%) 0 0/47px 10px repeat-x;
+  opacity:.85;
+}
 .brand-season-leaves i{
-  position:absolute;left:var(--leaf-x);top:var(--leaf-y);width:var(--leaf-size);height:calc(var(--leaf-size) * .7);
-  background:var(--leaf-a);clip-path:var(--leaf-shape);transform:rotate(var(--leaf-angle));opacity:.78;
+  position:absolute;left:var(--leaf-x);bottom:var(--leaf-y);width:var(--leaf-size);height:calc(var(--leaf-size) * .72);
+  background:var(--leaf-a);clip-path:var(--leaf-shape);transform:rotate(var(--leaf-angle));opacity:.82;
 }
 .brand-season-leaves i:nth-child(3n+2){background:var(--leaf-b)}
 .brand-season-leaves i:nth-child(3n){background:var(--leaf-c)}
+@media(prefers-reduced-motion:no-preference){
+  .brand-season-leaves{height:100%}
+  .brand-season-leaves i:nth-child(2n){animation:header-gust 24s var(--leaf-delay) infinite}
+  @keyframes header-gust{
+    0%,39%,59%,100%{transform:rotate(var(--leaf-angle))}
+    44%{transform:translate(10px,-15px) rotate(calc(var(--leaf-angle) + 50deg))}
+    49%{transform:translate(28px,-24px) rotate(calc(var(--leaf-angle) + 128deg))}
+    54%{transform:translate(14px,-9px) rotate(calc(var(--leaf-angle) + 45deg))}
+  }
+}
+@media(max-width:700px){
+  .site-sticky > .top{--header-extension:7px}
+  .top .header-clock{font-size:11px}
+  .header-date-long{display:none}
+  .header-date-short{display:inline}
+  .top-right{gap:7px}
+}
 @media(min-width:900px){
   :root[data-desktop-ui="future"]{
     --ink:#102e4b;--muted:#4c637c;--line:#abcbd9;--blue:#d1f4fa;
@@ -279,7 +316,8 @@ document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
   ['home',60],['settings',60],['members',30],['procedures',60],['inventory',30],
-  ['space-quiz',120],['records',60],['calendar',30]
+  ['space-quiz',120],['records',60],['calendar',30],['club-notices',30],['news',300],
+  ['faq',120],['university',120],['bus-timetable/shin-narashino',60],['bus-timetable/tsudanuma',60]
 ]);
 const publicPageRequests=new Map();
 const warmPageReads=new Map();
@@ -308,14 +346,27 @@ function readPageData(path){
     try{performance.measure('hercules:read:'+path,{start:started});}catch{}
     if(publicPageRequests.get(path)===request&&publicPageReads.get(path)&&!isAdminPage()&&
       !(path==='home'&&!value.settings)&&!(path==='space-quiz'&&value.unavailable)){
-      const at=Date.now();
-      warmPageReads.set(path,{at,value});
-      try{pageSnapshotStorage(path).setItem(snapshotKey(path),JSON.stringify({at,value}));}catch{}
+      rememberPageData(path,value);
     }
     return value;
   }).finally(()=>{if(publicPageRequests.get(path)===request)publicPageRequests.delete(path);});
   publicPageRequests.set(path,request);
   return request;
+}
+function rememberPageData(path,value){
+  const at=Date.now();
+  warmPageReads.set(path,{at,value});
+  try{pageSnapshotStorage(path).setItem(snapshotKey(path),JSON.stringify({at,value}));}catch{}
+}
+async function showPublicPageData(path,paint,onError){
+  const previous=recentPageData(path);
+  if(previous!==undefined)paint(previous);
+  try{
+    const value=await readPageData(path);
+    if(JSON.stringify(value)!==JSON.stringify(previous))paint(value);
+  }catch(error){
+    if(previous===undefined)onError(error);
+  }
 }
 function invalidatePageData(path){
   publicPageRequests.delete(path);
@@ -328,6 +379,9 @@ const adminPageReads={
   calendar:[['calendar']],
   events:[['countdowns?scope=admin']],
   feedback:[['feedback']],
+  'club-notices':[['club-notices?scope=admin'],['club-notices']],
+  'bus-timetable':[['bus-timetable/shin-narashino'],['bus-timetable/tsudanuma']],
+  university:[['university']],
   faq:[['faq']],
   inventory:[['inventory']],
   meeting:[['settings']],
@@ -378,6 +432,8 @@ async function pagesFetch(input, options = {}) {
   response??=await fetchGateway(input,options,token);
   if(response.ok&&method!=='GET'){
     if(url.pathname==='/api/calendar')invalidatePageData('calendar');
+    const changed=url.pathname.slice('/api/'.length).match(/^(club-notices|faq|university|bus-timetable\/(?:shin-narashino|tsudanuma))(?=\/|$)/)?.[1];
+    if(changed)invalidatePageData(changed);
     if(url.pathname.startsWith('/api/inventory'))invalidatePageData('inventory');
     if(url.pathname==='/api/records'||url.pathname.startsWith('/api/records/'))invalidatePageData('records');
   }
@@ -682,7 +738,7 @@ async function fetchSettings(){
     return true;
   }catch{return false}
 }
-async function loadNews(){try{let r=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/news');news=r.ok?await r.json():[]}catch{news=[]}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?15:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
+async function loadNews(){try{news=await readPageData('news')}catch{}drawNews(false);drawNews(true)}function drawNews(detail){let target=document.getElementById(detail?'detailNews':'newsList');if(!target)return;if(!news.length){target.innerHTML=`<div class="news-state"><p>現在表示できる記事がありません。</p><div class="feature-links"><a class="secondary" href="https://www.astroarts.co.jp/" target="_blank" rel="noopener noreferrer">アストロアーツ ↗</a><a class="secondary" href="https://www.nao.ac.jp/news/topics/" target="_blank" rel="noopener noreferrer">国立天文台 ↗</a><a class="secondary" href="https://www.jaxa.jp/" target="_blank" rel="noopener noreferrer">JAXA ↗</a></div></div>`;return}target.innerHTML=news.slice(0,detail?15:3).map(n=>`<a class="${detail?'detail-news':'news-item'}" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer"><span class="news-source">${esc(n.source)}${n.date?' · '+displayDate(n.date):''}</span>${esc(n.title)}<span class="hint">　元記事 ↗</span></a>`).join('')}
 async function weather(detail=false){try{let r=await pagesFetch('https://api.open-meteo.com/v1/forecast?latitude=35.665&longitude=140.012&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo');if(!r.ok)throw 0;let j=await r.json(),c=j.current,d=j.daily,t=`${wxLabel(c.weather_code)}　${Math.round(c.temperature_2m)}℃`;if(document.getElementById('wxText'))document.getElementById('wxText').textContent=t;if(document.getElementById('wxIcon'))document.getElementById('wxIcon').innerHTML=wxIcon(c.weather_code);if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').innerHTML=`<div class="weather-main"><span class="weather-big">${wxIcon(c.weather_code)}</span><div><b>${wxLabel(c.weather_code)}</b><strong>${Math.round(c.temperature_2m)}℃</strong><span>体感 ${Math.round(c.apparent_temperature)}℃</span></div></div><div class="weather-grid"><div><small>今日の最高 / 最低</small><b>${Math.round(d.temperature_2m_max[0])}℃ / ${Math.round(d.temperature_2m_min[0])}℃</b></div><div><small>湿度</small><b>${Math.round(c.relative_humidity_2m)}%</b></div><div><small>降水量</small><b>${c.precipitation} mm</b></div><div><small>風速</small><b>${c.wind_speed_10m} km/h</b></div></div><p class="hint">茜浜近隣地点の現在値　予報値（取得時刻 ${new Date(c.time).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}）</p>`}catch{if(document.getElementById('wxText'))document.getElementById('wxText').textContent='取得できません';if(detail&&document.getElementById('detailWeather'))document.getElementById('detailWeather').textContent='現在の天気を取得できません。'}}function wxIcon(c){return lineIcon(c===0?'sun':c>=51?'rain':'weather')}function wxLabel(c){if(c===0)return'快晴';if(c<=2)return'晴れ';if(c===3)return'くもり';if(c>=51&&c<=67||c>=80&&c<=82)return'雨';if(c>=71&&c<=77)return'雪';if(c>=95)return'雷雨';return'天気情報'}
 function weatherLinks(){
   const link=(name,url)=>`<a class="secondary" href="${url}" target="_blank" rel="noopener noreferrer">${name} ↗</a>`;
@@ -880,14 +936,13 @@ function initBusTimetable(){
     const station=select.value;
     const label=select.selectedOptions[0].textContent;
     output.textContent='時刻表を読み込み中…';
-    try{
-      const {file}=await readPageData(busApiPath(station));
-      if(read!==latestRead)return;
+    await showPublicPageData(busApiPath(station),({file})=>{
+      if(read!==latestRead||!output.isConnected)return;
       if(file)output.innerHTML=busFileLink(station,label);
       else output.textContent='時刻表はまだ登録されていません。';
-    }catch{
+    },()=>{
       if(read===latestRead)output.textContent='時刻表を取得できませんでした。';
-    }
+    });
   }
   select.onchange=refresh;
   void refresh();
@@ -921,9 +976,13 @@ function initBusTimetableAdmin(){
       }
     }
     bindSave('busUpload-'+station,'busStatus-'+station,async()=>{
-      await uploadPublishedFile(path,input.files[0]);
+      const file=input.files[0];
+      const saved=await uploadPublishedFile(path,file);
+      const filename=saved?.file?.filename??file.name;
+      ++latestRead;
       input.value='';
-      await refresh();
+      current.innerHTML=busFileLink(station,label)+'　'+esc(filename);
+      rememberPageData(path,{file:{filename}});
     });
     void refresh();
   }
@@ -938,6 +997,7 @@ async function uploadPublishedFile(path,file){
     const result=await response.json().catch(()=>null);
     throw Error(result?.error||'登録できませんでした。');
   }
+  return response.json().catch(()=>null);
 }
 const statusEffects=new WeakMap();
 function showStatus(output,message,temporary=true){
@@ -1372,7 +1432,11 @@ async function deleteFeedback(id){
   try{
     const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/feedback/'+id,{method:'DELETE'});
     if(!response.ok)throw Error();
-    await loadModeration();
+    feedbackItems=feedbackItems.filter(item=>item.id!==id);
+    const rows=document.getElementById('feedbackRows');
+    rows?.querySelector(`[data-action="deleteFeedback"][data-record="${id}"]`)?.closest('article').remove();
+    if(rows&&!rows.children.length)rows.innerHTML='<p class="hint">意見箱への投稿はありません。</p>';
+    showStatus(status,'削除しました。');
   }catch{status.textContent='削除できませんでした。';}
   finally{delete status.dataset.deleting;}
 }
@@ -1454,16 +1518,43 @@ document.addEventListener('click',event=>{
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
 const headerMonthFormat=new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'Asia/Tokyo'});
-function headerSeasonLeaves(now=new Date()){
+const headerTimeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Tokyo'});
+const headerShortDate=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',timeZone:'Asia/Tokyo'});
+function headerSeason(now){
   const month=Number(headerMonthFormat.format(now));
-  const season=month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&month<=11?'autumn':'winter';
-  const leaves=[[1,6,8,-24],[10,1,6,45],[22,9,7,-10],[37,5,9,22],[52,2,6,-36],[63,8,8,51],[76,5,7,-16],[91,7,9,27],[97,1,6,-31]];
-  return `<span class="brand-season-leaves" data-season="${season}" aria-hidden="true">${leaves.map(([x,y,size,angle])=>
-    `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg"></i>`).join('')}</span>`;
+  return month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&month<=11?'autumn':'winter';
+}
+function headerSeasonLeaves(now=new Date()){
+  const leaves=Array.from({length:30},(_,i)=>{
+    const x=1+i*3.25+(i%3)*.43, y=(i*7)%12, size=6+(i*5)%9, angle=(i*37)%150-75;
+    return `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg;--leaf-delay:${(i%5)*.17}s"></i>`;
+  });
+  return `<span class="brand-season-leaves" data-season="${headerSeason(now)}" aria-hidden="true">${leaves.join('')}</span>`;
+}
+function headerClock(now){
+  return `<span class="date header-clock"><span class="header-date-long">${displayDate(now)}</span>
+    <span class="header-date-short">${headerShortDate.format(now)}</span><time>${headerTimeFormat.format(now)}</time></span>`;
+}
+let headerMinuteTimer;
+function refreshHeaderClock(){
+  clearTimeout(headerMinuteTimer);
+  const now=new Date();
+  for(const clock of document.querySelectorAll('.header-clock')){
+    clock.querySelector('.header-date-long').textContent=displayDate(now);
+    clock.querySelector('.header-date-short').textContent=headerShortDate.format(now);
+    clock.querySelector('time').textContent=headerTimeFormat.format(now);
+  }
+  const leaves=document.querySelector('.brand-season-leaves');
+  if(leaves){
+    leaves.dataset.season=headerSeason(now);
+    headerMinuteTimer=setTimeout(refreshHeaderClock,60000-Date.now()%60000);
+  }
 }
 function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   queueMicrotask(refreshClubNotices);
-  return `<div class="site-sticky"><header class="top"><button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap">${headerSeasonLeaves()}<img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?`<span class="date">${displayDate(new Date())}</span>`:''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
+  queueMicrotask(refreshHeaderClock);
+  const now=new Date();
+  return `<div class="site-sticky"><header class="top">${headerSeasonLeaves(now)}<button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?headerClock(now):''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
 function clubNoticeHeader(){
@@ -1479,8 +1570,12 @@ async function refreshClubNotices(){
   const header=document.getElementById('clubNoticeHeader');
   if(!header)return;
   const links=header.querySelector('#clubNoticeLinks');
-  try{
-    const {items}=await api('club-notices');
+  await showPublicPageData('club-notices',({items})=>{
+    const today=jstDay(new Date());
+    items=items.filter(item=>!item.deadline||item.deadline>=today);
+    const signature=JSON.stringify(items);
+    if(links.dataset.items===signature)return;
+    links.dataset.items=signature;
     if(!header.isConnected)return;
     links.replaceChildren();
     for(const item of items){
@@ -1496,9 +1591,7 @@ async function refreshClubNotices(){
       links.append(button);
     }
     header.hidden=items.length===0;
-  }catch{
-    // Keep the last successful header contents during temporary failures.
-  }
+  },()=>{});
 }
 function clubNoticeAdminPanel(){
   return `<section class="ops-card"><div class="ops-toolbar"><h2>登録済みのお知らせ</h2>
@@ -1530,7 +1623,8 @@ function initClubNoticeAdmin(){
       '<div class="field"><label for="clubNoticeBody">本文</label><textarea id="clubNoticeBody" name="message" required maxlength="2000"></textarea></div>'+
       field('deadline','公開期限（任意・日本時間）','date'),item??{},async form=>{
         await api(item?'club-notices/'+item.id:'club-notices',item?'PUT':'POST',Object.fromEntries(new FormData(form)));
-        if(await load())showStatus(status,'保存しました。');
+        showStatus(status,'保存しました。');
+        void load();
         void refreshClubNotices();
       });
   }
@@ -1545,7 +1639,9 @@ function initClubNoticeAdmin(){
     button.disabled=true;
     try{
       await api('club-notices/'+item.id,'DELETE');
-      if(await load())showStatus(status,'削除しました。');
+      button.closest('.ops-post').remove();
+      showStatus(status,'削除しました。');
+      void load();
       void refreshClubNotices();
     }catch(error){status.textContent=error.message;}
     finally{button.disabled=false;}
@@ -1736,6 +1832,7 @@ document.addEventListener('click',event=>{
     trigger.setAttribute('aria-expanded','true');
     return;
   }
+  if(event.defaultPrevented)return;
   const toggle=event.target.closest('.menu-group-toggle');
   if(toggle){
     const expanded=toggle.getAttribute('aria-expanded')==='true';
@@ -1744,10 +1841,16 @@ document.addEventListener('click',event=>{
       if(previous)setMenuGroup(previous,false);
     }
     setMenuGroup(toggle,!expanded);
-    if(!expanded)warmMenuLink(document.getElementById(toggle.getAttribute('aria-controls')).querySelector('a[href="/HERCULES/records"]'));
+    if(!expanded){
+      const first=document.getElementById(toggle.getAttribute('aria-controls')).querySelector('a');
+      if(first?.matches('a[href="/HERCULES/university"]'))warmMenuLink(first);
+    }
     return;
   }
-  if(event.target.matches('.menu-drawer'))closeSiteMenu(event.target);
+  if(event.target.matches('.menu-drawer')){
+    const bounds=event.target.getBoundingClientRect();
+    if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)closeSiteMenu(event.target);
+  }
   else closeSiteMenu(event.target.closest('[data-menu-close]')?.closest('dialog'));
 });
 const homeScreenGuides={
@@ -2010,17 +2113,6 @@ function bindDesktopUi(content){
   };
 }
 
-async function loadGuideInformation(content,notifications){
-  const popup=content.querySelector('#guideLoading');
-  const status=content.querySelector('#guideLoadStatus');
-  try{
-    const [loaded]=await Promise.all([loadSettings(),notifications]);
-    if(content.isConnected)status.textContent=loaded?'':'一部の情報を取得できませんでした。';
-  }finally{
-    popup.hidden=true;
-  }
-}
-
 function renderGuide(path){
   const base='/guide/home-screen';
   const installed=isWebApp();
@@ -2038,8 +2130,6 @@ function renderGuide(path){
   updateAnnouncementBadge();
   if(path==='/guide'){
     content.innerHTML=`<h1>設定・利用ガイド</h1>
-      <div id="guideLoading" class="guide-loading" role="status"><progress aria-label="情報を取得中"></progress>取得中…</div>
-      <p id="guideLoadStatus" class="hint" role="status"></p>
       <div class="feature-stack">
       <section class="guide-section"><h2>デスクトップ版のUI</h2>
         <p id="desktopUiDescription" class="hint">画面幅900px以上で適用します。近未来デザインは試験版です。</p>
@@ -2054,8 +2144,6 @@ function renderGuide(path){
       <section class="guide-section"><h2>観測会のオフライン閲覧</h2><p>端末に保存した日時・集合場所・特記事項を開けます。</p><a class="secondary" href="${offlineMeetingPath}">観測会の保存情報を見る →</a></section>`:''}
       <section class="guide-section"><h2>本サイトの公開範囲</h2>
         <p>　本サイトの公開範囲は、文化会に登録された天文研究部に所属する部員のみとします。</p>
-        <p>　当部の部員ではない方が、許可なしに利用していた場合は、該当者に対して以下の措置を行います。</p>
-        <ul><li>当部が運営する全てのサービスへのアクセス拒否</li><li>訴訟および損害賠償 等</li></ul>
       </section>
       <section class="guide-section"><h2>セキュリティーについて</h2>
         <p>　本サイトの閲覧に氏名やメールアドレスの入力は不要です。物品管理などでは、機能の提供に必要な入力情報を保存します。</p>
@@ -2065,7 +2153,7 @@ function renderGuide(path){
       <section class="guide-section"><h2>安全にご利用いただくために</h2><p>サイトで気づいたことは意見箱から運営へお知らせください。</p><a class="secondary" href="/HERCULES/ikenbako">意見箱を開く</a></section>
     </div>`;
     bindDesktopUi(content);
-    void loadGuideInformation(content,installed?setupNotificationControls():undefined);
+    if(installed)void setupNotificationControls();
     if(installed&&location.hash==='#herculesNotifications')document.getElementById('herculesNotifications').scrollIntoView();
     return;
   }
@@ -3351,22 +3439,20 @@ const facilityFields=[
 ];
 async function renderUniversity(){
   const content=featurePage('運営時間');
-  content.innerHTML='<h1>運営時間</h1><p role="status">情報を取得中…</p>';
+  content.innerHTML='<h1>運営時間</h1><p role="status">情報を取得中…</p><div class="info-disclosures"></div>';
   const status=content.querySelector('[role=status]');
-  try{
-    const {items}=await api('university');
+  const list=content.querySelector('.info-disclosures');
+  await showPublicPageData('university',({items})=>{
+    if(!content.isConnected)return;
     status.textContent=items.length?'':'施設情報はまだ登録されていません。';
-    const list=document.createElement('div');
-    list.className='info-disclosures';
-    for(const item of items){
+    const expanded=new Set([...list.querySelectorAll('details[open]')].map(details=>details.dataset.facility));
+    list.innerHTML=items.map(item=>{
       const fields=facilityFields.slice(1).filter(([key])=>item[key]);
-      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure"><summary>${esc(item.name)}</summary>
-        ${fields.length?`<dl>
-        ${fields.map(([key,label])=>`<dt><strong>${label}</strong></dt><dd class="about-copy">${esc(item[key])}</dd>`).join('')}
-        </dl>`:'<p class="hint">場所や運営時間はまだ登録されていません。</p>'}</details>`);
-    }
-    content.append(list);
-  }catch{status.textContent='施設情報を取得できませんでした。';}
+      return `<details class="ops-card info-disclosure" data-facility="${esc(item.name)}"${expanded.has(item.name)?' open':''}><summary>${esc(item.name)}</summary>
+        ${fields.length?`<dl>${fields.map(([key,label])=>`<dt><strong>${label}</strong></dt><dd class="about-copy">${esc(item[key])}</dd>`).join('')}</dl>`:
+          '<p class="hint">場所や運営時間はまだ登録されていません。</p>'}</details>`;
+    }).join('');
+  },()=>{status.textContent='施設情報を取得できませんでした。';});
 }
 function universityAdminPanel(){
   return `<section class="ops-card"><form id="universityForm">
@@ -3418,7 +3504,7 @@ async function initUniversityAdmin(){
     ));
     const controls=[add,...rows.querySelectorAll('fieldset')];
     controls.forEach(control=>control.disabled=true);
-    try{await api('university','PUT',{items});}
+    try{await api('university','PUT',{items});rememberPageData('university',{items});}
     finally{
       controls.forEach(control=>control.disabled=false);
       add.disabled=rows.children.length>=50;
@@ -3434,20 +3520,22 @@ async function renderFaq(){
   content.innerHTML='<h1>Ｑ＆Ａ</h1><p role="status">Ｑ＆Ａを取得中…</p><div class="info-disclosures"></div>';
   const status=content.querySelector('[role=status]');
   const list=content.querySelector('.info-disclosures');
-  try{
-    const {items}=await api('faq');
+  await showPublicPageData('faq',({items})=>{
+    if(!content.isConnected)return;
+    const expanded=new Set([...list.querySelectorAll('details[open]')].map(details=>details.dataset.disclosure));
+    list.replaceChildren();
     status.textContent=items.length?'':'Ｑ＆Ａはまだ登録されていません。';
     for(const [category,label] of faqCategories){
       const questions=items.filter(item=>item.category===category);
-      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure">
+      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure" data-disclosure="${category}"${expanded.has(category)?' open':''}>
         <summary>${label}</summary>
         ${questions.length?`<div class="info-disclosures">${questions.map(item=>`
-          <details class="ops-card info-disclosure"><summary>${esc(item.question)}</summary>
+          <details class="ops-card info-disclosure" data-disclosure="${esc(category+':'+item.question)}"${expanded.has(category+':'+item.question)?' open':''}><summary>${esc(item.question)}</summary>
           <p class="about-copy">${esc(item.answer)}</p></details>`).join('')}</div>`:
           '<p class="hint">このカテゴリーにはまだ質問がありません。</p>'}
       </details>`);
     }
-  }catch{status.textContent='Ｑ＆Ａを取得できませんでした。';}
+  },()=>{status.textContent='Ｑ＆Ａを取得できませんでした。';});
 }
 function faqAdminPanel(){
   return `<section class="ops-card"><form id="faqForm">
@@ -3499,7 +3587,7 @@ async function initFaqAdmin(){
     ));
     const controls=[add,...rows.children];
     controls.forEach(control=>control.disabled=true);
-    try{({revision}=await api('faq','PUT',{items,revision}));}
+    try{({revision}=await api('faq','PUT',{items,revision}));rememberPageData('faq',{items,revision});}
     finally{
       controls.forEach(control=>control.disabled=false);
       add.disabled=rows.children.length>=limit;
@@ -4270,7 +4358,13 @@ async function sendFeedback(event){
   submit.disabled=true;
   const finish=timeStatus(status,'送信中…');
   try{
-    await api('feedback','POST',{category,message:original.trim()});
+    const response=await pagesFetch(sitesOrigin+'/api/feedback',{
+      method:'POST',body:new URLSearchParams({category,message:original.trim()})
+    });
+    if(!response.ok){
+      const result=await response.json().catch(()=>null);
+      throw Error(result?.error||'送信できませんでした。');
+    }
     if(input.value===original)input.value='';
     showStatus(status,'送信しました。ありがとうございます。（'+finish()+'）');
   }catch(error){status.textContent=error.message+'（'+finish()+'）';}
@@ -4338,6 +4432,8 @@ async function renderHome(){
   const shell=document.getElementById('app').firstElementChild;
   updateAnnouncementBadge();
   const homeRequest=readPageData('home');
+  const savedNews=recentPageData('news');
+  if(Array.isArray(savedNews))news=savedNews;
   if(news.length)drawNews(false);
   requestAnimationFrame(()=>{
     if(!shell.isConnected)return;
@@ -4351,10 +4447,6 @@ async function renderHome(){
       if(snapshot.settings){
         data={...data,...snapshot.settings};
         settingsUpdated=Date.now();
-        if(shell.isConnected){
-          updateHomeDetails();
-          updateAnnouncementBadge();
-        }
         if(!Array.isArray(snapshot.countdowns))void loadCountdowns().then(()=>{if(shell.isConnected)updateHomeDetails();});
         return true;
       }
@@ -4409,7 +4501,7 @@ if(!document.documentElement.hasAttribute('data-meeting-offline')){
 }
 const menuPageApis={'/HERCULES/members':'members','/HERCULES/procedures':'procedures',
   '/HERCULES/inventory':'inventory','/HERCULES/space-quiz':'space-quiz','/HERCULES/records':'records',
-  '/HERCULES/calendar':'calendar','/HERCULES/guide':'settings'};
+  '/HERCULES/calendar':'calendar','/HERCULES':'home','/HERCULES/faq':'faq','/HERCULES/university':'university'};
 function warmMenuLink(link){
   if(!link?.isConnected||isAdminPage())return;
   const pathname=new URL(link.href).pathname.replace(/\/$/,'');
@@ -4433,7 +4525,7 @@ document.addEventListener('pointerover',event=>{
   clearTimeout(menuHoverTimer);
   menuHoverLink=link;
   const path=menuPageApis[new URL(link.href).pathname.replace(/\/$/,'')];
-  if(['members','procedures','inventory','space-quiz','calendar','settings'].includes(path)){
+  if(['home','members','procedures','inventory','space-quiz','calendar','faq','university'].includes(path)){
     menuHoverTimer=setTimeout(()=>warmMenuLink(link),100);
   }
 },{passive:true});
@@ -4455,6 +4547,8 @@ document.addEventListener('pointerdown',event=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
   refreshAnnouncementBadge();
+  refreshHeaderClock();
+  void refreshClubNotices();
   if(document.getElementById('unreadNoticeCount'))void noticeCount('count-notices');
 });
 standaloneMode.addEventListener('change',()=>{
