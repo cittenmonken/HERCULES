@@ -322,6 +322,18 @@ featureStyles.textContent+=`
   }
 }
 `;
+
+featureStyles.textContent += `
+  .faq-tag-filters{min-inline-size:0;margin:0 0 12px;padding:0;border:0}
+  .faq-tag-filters legend{margin:0 0 6px;padding:0;font-weight:700;color:var(--muted);font-size:.9rem}
+  .faq-tag-options{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+  .faq-tag-options button{min-height:44px;max-inline-size:100%;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);overflow-wrap:anywhere}
+  .faq-tag-options button[aria-pressed="true"]{border-color:#32718f;background:#e1f1fa;color:#193e5d;box-shadow:inset 0 0 0 1px #32718f;font-weight:700}
+  .faq-tag-options button:focus-visible{outline:2px solid #245d79;outline-offset:2px}
+  .admin:has(> #login:not([hidden])){width:100%;max-width:none;margin-inline:0;padding-inline:clamp(12px,2.5vw,32px)}
+  .admin > #login{width:100%;min-width:0;max-width:none;margin-inline:0}
+  .admin > #login .field input{width:100%;min-width:0;max-width:100%}
+`;
 document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
 const publicPageReads=new Map([
@@ -3533,12 +3545,52 @@ const compareFaq=(a,b)=>faqCollator.compare(faqSearchKey(a.reading||a.question),
   ||faqCollator.compare(a.question,b.question);
 async function renderFaq(){
   const content=featurePage('Ｑ＆Ａ');
-  content.innerHTML='<h1>Ｑ＆Ａ</h1><div class="field"><label for="faqSearch">Ｑ＆Ａを検索</label><input id="faqSearch" type="search" placeholder="質問・回答・タグで検索" autocomplete="off" aria-controls="faqResults"></div><p role="status" aria-live="polite">Ｑ＆Ａを取得中…</p><div id="faqResults" class="info-disclosures"></div>';
+  content.innerHTML='<h1>Ｑ＆Ａ</h1><div class="field"><label for="faqSearch">Ｑ＆Ａを検索</label><input id="faqSearch" type="search" placeholder="質問・回答・タグで検索" autocomplete="off" aria-controls="faqResults"></div><fieldset class="faq-tag-filters" id="faqTagFilters" hidden><legend>タグで絞り込む</legend><div class="faq-tag-options"></div></fieldset><p role="status" aria-live="polite">Ｑ＆Ａを取得中…</p><div id="faqResults" class="info-disclosures"></div>';
   const status=content.querySelector('[role=status]');
   const list=content.querySelector('#faqResults');
   const search=content.querySelector('#faqSearch');
+  const filters=content.querySelector('#faqTagFilters');
+  const options=filters.querySelector('.faq-tag-options');
   const expanded=new Set();
-  let records=null;
+  let records=null,activeTag=null,tagChoices=[];
+  function syncTagButtons(){
+    for(const button of options.querySelectorAll('button')){
+      const tag=button.dataset.tag===''?null:tagChoices[Number(button.dataset.tag)];
+      button.setAttribute('aria-pressed',String(tag===activeTag));
+    }
+  }
+  function updateTags(){
+    const next=[...new Set(records.flatMap(record=>record.tags))].sort(faqCollator.compare);
+    if(activeTag!==null&&!next.includes(activeTag))activeTag=null;
+    filters.hidden=next.length===0;
+    if(next.length===tagChoices.length&&next.every((tag,i)=>tag===tagChoices[i]))return;
+    const focusedButton=document.activeElement;
+    const focusedTag=focusedButton&&options.contains(focusedButton)
+      ? (focusedButton.dataset.tag===''?null:tagChoices[Number(focusedButton.dataset.tag)])
+      : undefined;
+    tagChoices=next;
+    options.replaceChildren();
+    if(!next.length){
+      if(focusedTag!==undefined)search.focus();
+      return;
+    }
+    [null,...next].forEach((tag,index)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=tag??'すべて';
+      button.dataset.tag=tag===null?'':String(index-1);
+      button.setAttribute('aria-controls','faqResults');
+      button.addEventListener('click',()=>{
+        activeTag=tag===activeTag?null:tag;
+        syncTagButtons();
+        draw();
+      });
+      options.append(button);
+      if(focusedTag===tag)button.focus();
+    });
+    if(focusedTag!==undefined&&focusedTag!==null&&!next.includes(focusedTag))options.firstElementChild.focus();
+    syncTagButtons();
+  }
   function draw(){
     if(!content.isConnected||!records)return;
     for(const node of list.querySelectorAll('details')){
@@ -3547,11 +3599,11 @@ async function renderFaq(){
     const terms=faqSearchKey(search.value).trim().split(/\s+/).filter(Boolean);
     const matches=records.filter(({item,tags})=>{
       const haystack=faqSearchKey([item.question,item.answer,item.reading,...tags].join(' '));
-      return terms.every(term=>haystack.includes(term));
+      return (activeTag===null||tags.includes(activeTag))&&terms.every(term=>haystack.includes(term));
     });
     status.textContent=records.length===0?'Ｑ＆Ａはまだ登録されていません。':
       matches.length===0?'検索条件に一致するＱ＆Ａがありません。':
-      terms.length?matches.length+'件のＱ＆Ａが見つかりました。':'全'+records.length+'件 · あいうえお順';
+      (terms.length||activeTag!==null)?matches.length+'件のＱ＆Ａが見つかりました。':'全'+records.length+'件';
     list.innerHTML=matches.map(({item,tags,position})=>
       '<details class="ops-card info-disclosure" data-position="'+position+'"'+(expanded.has(String(position))?' open':'')+'><summary>'+esc(item.question)+'</summary>'+
       '<p class="about-copy">'+esc(item.answer)+'</p>'+
@@ -3561,6 +3613,7 @@ async function renderFaq(){
   await showPublicPageData('faq',({items})=>{
     if(!content.isConnected)return;
     records=[...items].sort(compareFaq).map((item,position)=>({item,tags:faqTags(item),position}));
+    updateTags();
     draw();
   },()=>{if(content.isConnected)status.textContent='Ｑ＆Ａを取得できませんでした。';});
 }
