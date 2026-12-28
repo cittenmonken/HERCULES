@@ -55,6 +55,24 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .announcement-unread{color:#931b34;font-weight:750}
 .announcement-message{margin:.4rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .announcement-list button{min-height:44px}
+.notification-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#e9eef5;border-radius:13px;margin-top:12px}
+.notification-tabs button{min-height:42px;border:0;background:transparent;border-radius:10px;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.notification-tabs button[aria-selected="true"]{background:white;box-shadow:0 1px 5px #182d4e25}
+.notification-tabs button:focus-visible,.admin-directory-link:focus-visible{outline:2px solid #31598a;outline-offset:2px}
+#siteAnnouncement{max-height:calc(100dvh - 28px);overflow:auto}
+#siteAnnouncement [role="tabpanel"][hidden]{display:none}
+.notification-link{display:inline-block;margin-top:8px}
+.admin-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin:14px 0}
+.admin-directory section{min-width:0;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--card,white)}
+.admin-directory h2,.admin-directory ul{margin:0;padding:0}
+.admin-directory h2{display:flex;align-items:center;gap:8px;padding:6px 5px;font-size:1rem}
+.admin-directory ul{list-style:none}
+.admin-directory-link{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 7px;min-height:48px;color:inherit;text-decoration:none;border-top:1px solid var(--line)}
+.admin-directory-link:hover{background:#edf4fb;border-radius:7px}
+.admin-directory-link small{display:block;margin-top:3px;color:var(--muted);font-size:.78rem}
+.admin-section-nav{display:flex;align-items:center;gap:9px;font-size:.86rem;margin:8px 0}
+.admin-jump{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 14px;font-size:.88rem}
+.admin-jump select{width:auto;max-width:100%;min-height:40px}
 .menu-drawer{
   --drawer-top:max(12px,env(safe-area-inset-top));
   --drawer-edge:max(12px,env(safe-area-inset-right));
@@ -199,7 +217,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .site-sticky > .top > :not(.brand-season-leaves){position:relative;z-index:1}
 .top .header-clock{display:grid;justify-items:end;gap:1px;line-height:1.3;white-space:nowrap}
 .header-clock time{font-variant-numeric:tabular-nums}
-.header-date-short{display:none}
+
 .site-data-warning:not([hidden]){display:block;margin:0 0 8px;padding:7px 12px;border:1px solid #e2c1a4;border-radius:10px;background:#fff6eb;color:#673a22;font-size:.85rem;line-height:1.4;overflow-wrap:anywhere}
 .brand-season-leaves{
   position:absolute;z-index:0;inset:auto auto 0 50%;width:var(--hercules-viewport-width,100%);min-width:100%;height:25px;transform:translateX(-50%);overflow:hidden;pointer-events:none;
@@ -260,8 +278,8 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 @media(max-width:700px){
   .site-sticky > .top{--header-extension:7px}
   .top .header-clock{font-size:11px}
-  .header-date-long{display:none}
-  .header-date-short{display:inline}
+  .top .header-date-long{font-size:10px;letter-spacing:0}
+  .top .header-clock time{font-size:10px;letter-spacing:0}
   .top-right{gap:7px}
   .site-sticky > .top{gap:8px}
 }
@@ -995,6 +1013,29 @@ const adminPages=Object.fromEntries([
   ...siteLinks.filter(link=>link[3]).map(([, , label,key])=>[key,key==='university'?'大学の情報':label]),
   ['bus-timetable','学バス時刻表'],['meeting','観測会'],['announcement','システムのお知らせ'],['club-notices','部からのお知らせ'],['events','イベント'],['about','サイトの説明']
 ]);
+const adminGroups=[
+  ['予定・お知らせ','calendar',[
+    ['meeting','観測会の日程・開催状況・休止期間を設定'],
+    ['calendar','部活行事カレンダーを掲載・差し替え'],
+    ['events','イベントとカウントダウンを管理'],
+    ['club-notices','部からのお知らせを投稿・編集'],
+    ['announcement','システム通知に出す案内を更新']]],
+  ['部の記録・情報','procedures',[
+    ['records','実績や活動の記録を編集'],['photos','公開写真を管理'],['inventory','物品や在庫を更新'],
+    ['members','部員統計の表示や集計を更新'],['procedures','手続きや書類のリンクを編集']]],
+  ['大学・コンテンツ','school',[
+    ['university','大学の施設情報を編集'],['bus-timetable','学バスの時刻表を更新'],
+    ['quiz','クイズの問題シートを管理'],['faq','質問・回答とタグを編集']]],
+  ['サイト管理','admin',[['feedback','意見箱に届いた内容を確認'],['about','ヘラクレスの紹介文を編集']]]
+];
+const adminNavigationEntries=adminGroups.flatMap(([title,icon,entries])=>entries);
+function adminNavigation(page){
+  const path=key=>'/HERCULES/admin/'+key+'/';
+  if(page)return '<nav class="admin-section-nav" aria-label="運営の項目"><a href="/HERCULES/admin/">運営トップ</a><span aria-hidden="true">›</span><span aria-current="page">'+esc(adminPages[page])+'</span></nav><label class="admin-jump">別の項目に移動<select id="adminJump"><option value="">項目を選ぶ</option>'+adminGroups.map(([title,,entries])=>'<optgroup label="'+esc(title)+'">'+entries.filter(([key])=>key!==page&&Object.hasOwn(adminPages,key)).map(([key])=>'<option value="'+key+'">'+esc(adminPages[key])+'</option>').join('')+'</optgroup>').join('')+'</select></label>';
+  const listed=new Set(adminNavigationEntries.map(([key])=>key));
+  const extras=Object.keys(adminPages).filter(key=>!listed.has(key)).map(key=>[key,'運営項目を開く']);
+  return '<p class="hint">管理したい項目を選んでください。</p><nav class="ops-nav admin-directory" aria-label="運営の項目">'+[...adminGroups,...(extras.length?[['その他','admin',extras]]:[])].map(([title,icon,entries])=>'<section><h2>'+lineIcon(icon)+esc(title)+'</h2><ul>'+entries.filter(([key])=>Object.hasOwn(adminPages,key)).map(([key,summary])=>'<li><a class="admin-directory-link" href="'+path(key)+'"><span><strong>'+esc(adminPages[key])+'</strong><small>'+esc(summary)+'</small></span><span aria-hidden="true">›</span></a></li>').join('')+'</ul></section>').join('')+'</nav>';
+}
 function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
 }
@@ -1265,7 +1306,7 @@ function admin(page){
   document.title=title+' | ヘラクレス';
   document.getElementById('app').innerHTML=`<main class="admin">${siteHeader({adminBack:Boolean(page),adminControls:true})}
     <form id="login" class="ops-card"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1><div class="field"><label for="phrase">幹部用の合言葉</label><input id="phrase" type="password" required></div><button class="primary">開く</button> <progress aria-label="運営認証の進行状況" hidden></progress><p id="err" role="status"></p></form>
-    <div id="panel" class="ops-panel" hidden><div class="ops-toolbar"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1></div><p class="hint" id="adminOpenTime" role="status" hidden></p>${page?panels[page]():`<nav class="ops-nav">${Object.entries(adminPages).map(([key,label])=>`<a class="ops-card" href="/HERCULES/admin/${key}"><h2>${label} →</h2></a>`).join('')}</nav>`}</div></main>`;
+    <div id="panel" class="ops-panel" hidden><div class="ops-toolbar"><h1 class="${page==='inventory'?'inventory-heading':''}">${title}</h1></div><p class="hint" id="adminOpenTime" role="status" hidden></p>${adminNavigation(page)}${page?panels[page]():''}</div></main>`;
   const login=document.getElementById('login');
   login.hidden=true;
   function open(elapsed){
@@ -1281,6 +1322,8 @@ function admin(page){
     if(back)back.hidden=false;
     document.getElementById('adminLogout').hidden=false;
     initAdmin(page);
+    const jump=document.getElementById('adminJump');
+    if(jump)jump.onchange=()=>{if(Object.hasOwn(adminPages,jump.value))location.assign('/HERCULES/admin/'+jump.value+'/');};
   }
   document.getElementById('adminLogout').onclick=async()=>{
     try{await api('admin/session','DELETE');setAdminToken('');location.reload()}
@@ -1632,7 +1675,8 @@ function measureHeaderDecoration(){
   if(width>0)document.documentElement.style.setProperty('--hercules-viewport-width',width+'px');
 }
 window.addEventListener('resize',measureHeaderDecoration,{passive:true});
-const headerShortDate=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',timeZone:'Asia/Tokyo'});
+const headerWeekday=new Intl.DateTimeFormat('ja-JP',{weekday:'short',timeZone:'Asia/Tokyo'});
+const headerDate=now=>displayDate(now)+'（'+headerWeekday.format(now)+'）';
 function headerSeason(now){
   const month=Number(headerMonthFormat.format(now));
   return month>=3&&month<=5?'spring':month>=6&&month<=8?'summer':month>=9&&month<=11?'autumn':'winter';
@@ -1645,16 +1689,14 @@ function headerSeasonLeaves(now=new Date()){
   return `<span class="brand-season-leaves" data-season="${headerSeason(now)}" aria-hidden="true">${leaves.join('')}</span>`;
 }
 function headerClock(now){
-  return `<span class="date header-clock"><span class="header-date-long">${displayDate(now)}</span>
-    <span class="header-date-short">${headerShortDate.format(now)}</span><time datetime="${now.toISOString()}">${headerTime(now)}</time></span>`;
+  return `<span class="date header-clock"><span class="header-date-long">${headerDate(now)}</span><time datetime="${now.toISOString()}">${headerTime(now)}</time></span>`;
 }
 let headerSecondTimer;
 function refreshHeaderClock(){
   clearTimeout(headerSecondTimer);
   const now=new Date();
   for(const clock of document.querySelectorAll('.header-clock')){
-    clock.querySelector('.header-date-long').textContent=displayDate(now);
-    clock.querySelector('.header-date-short').textContent=headerShortDate.format(now);
+    clock.querySelector('.header-date-long').textContent=headerDate(now);
     const time=clock.querySelector('time');
     time.textContent=headerTime(now);
     time.dateTime=now.toISOString();
@@ -1780,22 +1822,41 @@ try{
 }catch{}
 const announcementIsRead=item=>readAnnouncements.has(item.id)||(item.id===0&&item.message===legacyAnnouncementRead.trim());
 function announcementMarkup(){
-  return `<button class="menu-trigger announcement-trigger" type="button" data-open-announcement aria-label="システムのお知らせ" aria-haspopup="dialog" aria-controls="siteAnnouncement">
+  return `<button class="menu-trigger announcement-trigger" type="button" data-open-announcement aria-label="通知" aria-haspopup="dialog" aria-controls="siteAnnouncement">
     ${lineIcon('bell')}<span class="announcement-count" data-announcement-dot hidden aria-hidden="true"></span></button>
     <dialog class="ops-card edit-dialog" id="siteAnnouncement" aria-labelledby="siteAnnouncementTitle" style="width:min(90vw,520px)">
-      <div class="ops-toolbar"><h2 id="siteAnnouncementTitle">システムのお知らせ</h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
-      <p id="siteAnnouncementStatus" role="status"></p>
-      <ul class="announcement-list" id="siteAnnouncementList"></ul>
+      <div class="ops-toolbar"><h2 id="siteAnnouncementTitle">通知センター</h2><form method="dialog"><button class="secondary">閉じる</button></form></div>
+      <div class="notification-tabs" role="tablist" aria-label="通知の種類">
+        <button type="button" id="generalNoticeTab" role="tab" aria-controls="generalNoticePanel" aria-selected="true" data-notice-tab="general">通知</button>
+        <button type="button" id="systemNoticeTab" role="tab" aria-controls="systemNoticePanel" aria-selected="false" tabindex="-1" data-notice-tab="system">システム通知</button>
+      </div>
+      <section id="generalNoticePanel" role="tabpanel" aria-labelledby="generalNoticeTab">
+        <p id="generalNoticeStatus" role="status"></p><ul class="announcement-list" id="generalNoticeList"></ul>
+      </section>
+      <section id="systemNoticePanel" role="tabpanel" aria-labelledby="systemNoticeTab" hidden>
+        <p id="siteAnnouncementStatus" role="status"></p>
+        <ul class="announcement-list" id="siteAnnouncementList"></ul>
+      </section>
       <a class="secondary" href="/HERCULES/guide#herculesNotifications">通知設定</a>
     </dialog>`;
 }
+const notificationPreferencesKey='hercules-notification-preferences-v1';
+const inboxKinds={meeting:'観測会',inventory:'物品管理',members:'部員統計',records:'実績・記録'};
+const inboxPaths={meeting:'/HERCULES/',inventory:'/HERCULES/inventory/',members:'/HERCULES/members/',records:'/HERCULES/records/'};
+function chosenNotificationKinds(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(notificationPreferencesKey)||'null');
+    return Array.isArray(saved?.categories)?saved.categories.filter(k=>Object.hasOwn(inboxKinds,k)):undefined;
+  }catch{return undefined;}
+}
+let generalUnreadCount=0, inboxGeneration=0;
 function updateAnnouncementBadge(){
-  const count=announcementList?.filter(item=>!announcementIsRead(item)).length||0;
+  const count=(announcementList?.filter(item=>!announcementIsRead(item)).length||0)+generalUnreadCount;
   const badge=document.querySelector('[data-announcement-dot]');
   if(!badge)return;
   badge.hidden=count===0;
   badge.textContent=count||'';
-  badge.closest('button').setAttribute('aria-label',count?`システムのお知らせ、未読${count}件`:'システムのお知らせ');
+  badge.closest('button').setAttribute('aria-label',count?`通知、未読${count}件`:'通知');
 }
 function renderAnnouncements(dialog,error=false){
   const status=dialog.querySelector('#siteAnnouncementStatus');
@@ -1832,18 +1893,68 @@ async function loadAnnouncements(force=false){
 }
 function refreshAnnouncementBadge(){
   updateAnnouncementBadge();
-  if(document.querySelector('[data-announcement-dot]'))void loadAnnouncements();
+  if(document.querySelector('[data-announcement-dot]')){void loadAnnouncements();void noticeCount('count-notices');}
 }
-async function openAnnouncement(){
+async function selectNoticeTab(dialog,selected,{focus=false}={}){
+  const generation=++inboxGeneration;
+  for(const tab of dialog.querySelectorAll('[data-notice-tab]')){
+    const on=tab.dataset.noticeTab===selected;
+    tab.setAttribute('aria-selected',String(on));
+    tab.tabIndex=on?0:-1;
+    const panel=dialog.querySelector('#'+tab.getAttribute('aria-controls'));
+    panel.hidden=!on;
+    if(on&&focus)tab.focus();
+  }
+  const stillCurrent=()=>dialog.open&&dialog.isConnected&&generation===inboxGeneration;
+  if(selected==='system'){
+    renderAnnouncements(dialog);
+    const seenThrough=Date.now();
+    const loaded=await loadAnnouncements(true);
+    if(!stillCurrent())return;
+    renderAnnouncements(dialog,!loaded);
+    if(loaded&&announcementList?.length&&isWebApp())void noticeCount('read-notices',seenThrough,'announcement');
+    return;
+  }
+  const status=dialog.querySelector('#generalNoticeStatus'), list=dialog.querySelector('#generalNoticeList');
+  status.textContent='読み込み中…';
+  status.hidden=false;
+  list.replaceChildren();
+  if(!isWebApp()){
+    status.textContent='ホーム画面からヘラクレスを開くと、この端末に届いたプッシュ通知を確認できます。';
+    return;
+  }
+  try{
+    const kinds=chosenNotificationKinds(), inbox=await workerNotificationRequest('list-notices',{kinds});
+    if(!stillCurrent())return;
+    const entries=(inbox.entries??[]).filter(item=>Object.hasOwn(inboxKinds,item.kind)&&(!kinds||kinds.includes(item.kind)));
+    status.textContent=entries.length?'':kinds?.length===0?'通知設定で受け取りたい項目を選んでください。':'この端末に届いた通知はありません。';
+    status.hidden=!status.textContent;
+    list.innerHTML=entries.map(item=>'<li'+(item.unread?' class="is-unread"':'')+'><div class="announcement-meta"><strong>'+esc(inboxKinds[item.kind])+'</strong><span>'+esc(displayTimestamp(new Date(item.received).toISOString()))+'</span></div><p class="announcement-message">'+esc(item.body)+'</p><a class="notification-link" href="'+inboxPaths[item.kind]+'">内容を開く →</a></li>').join('');
+    const ids=entries.filter(item=>item.unread).map(item=>item.id);
+    if(ids.length&&stillCurrent())await workerNotificationRequest('view-notices',{ids,kinds});
+    void noticeCount('count-notices');
+  }catch{
+    if(stillCurrent()){status.hidden=false;status.textContent='通知履歴を取得できませんでした。閉じてからもう一度お試しください。';}
+  }
+}
+async function openAnnouncement(preferred){
   const dialog=document.getElementById('siteAnnouncement');
   if(!dialog||dialog.open)return;
-  renderAnnouncements(dialog);
+  const selected=preferred??(isWebApp()?'general':'system');
   dialog.showModal();
-  const loaded=await loadAnnouncements(true);
-  if(dialog.open&&dialog.isConnected)renderAnnouncements(dialog,!loaded);
+  await selectNoticeTab(dialog,selected);
 }
+document.addEventListener('keydown',event=>{
+  const tab=event.target.closest?.('[data-notice-tab]');
+  if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const selected=event.key==='Home'?'general':event.key==='End'?'system':tab.dataset.noticeTab==='general'?'system':'general';
+  void selectNoticeTab(tab.closest('dialog'),selected,{focus:true});
+});
 document.addEventListener('click',event=>{
-  if(event.target.closest('[data-open-announcement]')){void openAnnouncement();return;}
+  if(event.target.closest('[data-open-announcement]')){void openAnnouncement('general');return;}
+  const tab=event.target.closest('[data-notice-tab]');
+  if(tab){void selectNoticeTab(tab.closest('dialog'),tab.dataset.noticeTab);return;}
   const button=event.target.closest('[data-announcement-read]');
   if(!button)return;
   const id=Number(button.dataset.announcementRead);
@@ -2031,23 +2142,34 @@ function webAppWorker(){
   return appWorker;
 }
 
+navigator.serviceWorker?.addEventListener('message',event=>{
+  if(event.data?.type!=='hercules-notice-arrived')return;
+  refreshAnnouncementBadge();
+  const dialog=document.getElementById('siteAnnouncement');
+  if(dialog?.open&&!dialog.querySelector('#generalNoticePanel').hidden)void selectNoticeTab(dialog,'general');
+});
+async function workerNotificationRequest(type,options={}){
+  const registration=await webAppWorker();
+  return new Promise((resolve,reject)=>{
+    const channel=new MessageChannel();
+    const timer=setTimeout(()=>{channel.port1.close();reject(new Error('Service Worker timeout'));},4000);
+    channel.port1.onmessage=({data})=>{
+      clearTimeout(timer);
+      channel.port1.close();
+      if(!data||data.error)reject(new Error('Notification state unavailable'));
+      else resolve(data);
+    };
+    try{registration.active.postMessage({type,...options},[channel.port2]);}catch(error){clearTimeout(timer);channel.port1.close();reject(error);}
+  });
+}
 async function noticeCount(type,readBefore,kind){
   if(!isWebApp())return;
   try{
-    const registration=await webAppWorker();
-    const count=await new Promise((resolve,reject)=>{
-      const channel=new MessageChannel();
-      const timer=setTimeout(()=>{channel.port1.close();reject(new Error('Service Worker timeout'));},4000);
-      channel.port1.onmessage=({data})=>{
-        clearTimeout(timer);
-        channel.port1.close();
-        if(data.error)reject(new Error('Unread count unavailable'));
-        else resolve(data.count);
-      };
-      registration.active.postMessage({type,readBefore,kind},[channel.port2]);
-    });
+    const result=await workerNotificationRequest(type,{readBefore,kind,kinds:chosenNotificationKinds()});
+    generalUnreadCount=result.generalCount??generalUnreadCount;
+    updateAnnouncementBadge();
     const label=document.getElementById('unreadNoticeCount');
-    if(label)label.textContent='未読通知　'+count+'件';
+    if(label)label.textContent='未読通知　'+result.count+'件';
   }catch{}
 }
 
@@ -2063,7 +2185,7 @@ function setupNotificationControls(){
   const categories=document.getElementById('notificationCategories');
   const choices=[...categories.querySelectorAll('input')];
   let manager,subscription,key,ready=false;
-  const preferencesKey='hercules-notification-preferences-v1';
+  const preferencesKey=notificationPreferencesKey;
   function localPreferences(){
     try{
       const saved=JSON.parse(localStorage.getItem(preferencesKey));
@@ -2099,6 +2221,7 @@ function setupNotificationControls(){
     try{
       await preferences(selected);
       refresh();
+      void noticeCount('count-notices');
     }catch{
       ready=false;
       refresh();
@@ -4641,7 +4764,7 @@ async function renderHome(){
   if(!shell.isConnected||!document.getElementById('homeMeeting'))return;
   updateHomeDetails();
   updateAnnouncementBadge();
-  if(new URLSearchParams(location.search).get('notice')==='announcement')void openAnnouncement();
+  if(new URLSearchParams(location.search).get('notice')==='announcement')void openAnnouncement('system');
   if(isWebApp()&&loaded)saveObservation();
   if(new URLSearchParams(location.search).get('notice')==='meeting'){
     if(loaded)void show('meeting',started);
