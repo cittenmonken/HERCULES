@@ -3522,30 +3522,47 @@ async function initUniversityAdmin(){
   });
 }
 
-const faqCategories=[
+const legacyFaqTags=new Map([
   ['hercules','ヘラクレスについて'],['club','部について'],['activities','活動について'],['other','その他']
-];
+]);
+const faqCollator=new Intl.Collator('ja',{numeric:true});
+const faqSearchKey=value=>String(value??'').normalize('NFKC').toLocaleLowerCase('ja')
+  .replace(/[\u30a1-\u30f6]/g,char=>String.fromCharCode(char.charCodeAt(0)-0x60));
+const faqTags=item=>Array.isArray(item.tags)?item.tags:(legacyFaqTags.has(item.category)?[legacyFaqTags.get(item.category)]:[]);
+const compareFaq=(a,b)=>faqCollator.compare(faqSearchKey(a.reading||a.question),faqSearchKey(b.reading||b.question))
+  ||faqCollator.compare(a.question,b.question);
 async function renderFaq(){
   const content=featurePage('Ｑ＆Ａ');
-  content.innerHTML='<h1>Ｑ＆Ａ</h1><p role="status">Ｑ＆Ａを取得中…</p><div class="info-disclosures"></div>';
+  content.innerHTML='<h1>Ｑ＆Ａ</h1><div class="field"><label for="faqSearch">Ｑ＆Ａを検索</label><input id="faqSearch" type="search" placeholder="質問・回答・タグで検索" autocomplete="off" aria-controls="faqResults"></div><p role="status" aria-live="polite">Ｑ＆Ａを取得中…</p><div id="faqResults" class="info-disclosures"></div>';
   const status=content.querySelector('[role=status]');
-  const list=content.querySelector('.info-disclosures');
+  const list=content.querySelector('#faqResults');
+  const search=content.querySelector('#faqSearch');
+  const expanded=new Set();
+  let records=null;
+  function draw(){
+    if(!content.isConnected||!records)return;
+    for(const node of list.querySelectorAll('details')){
+      if(node.open)expanded.add(node.dataset.position);else expanded.delete(node.dataset.position);
+    }
+    const terms=faqSearchKey(search.value).trim().split(/\s+/).filter(Boolean);
+    const matches=records.filter(({item,tags})=>{
+      const haystack=faqSearchKey([item.question,item.answer,item.reading,...tags].join(' '));
+      return terms.every(term=>haystack.includes(term));
+    });
+    status.textContent=records.length===0?'Ｑ＆Ａはまだ登録されていません。':
+      matches.length===0?'検索条件に一致するＱ＆Ａがありません。':
+      terms.length?matches.length+'件のＱ＆Ａが見つかりました。':'全'+records.length+'件 · あいうえお順';
+    list.innerHTML=matches.map(({item,tags,position})=>
+      '<details class="ops-card info-disclosure" data-position="'+position+'"'+(expanded.has(String(position))?' open':'')+'><summary>'+esc(item.question)+'</summary>'+
+      '<p class="about-copy">'+esc(item.answer)+'</p>'+
+      (tags.length?'<p class="hint">タグ：'+tags.map(esc).join(' ・ ')+'</p>':'')+'</details>').join('');
+  }
+  search.addEventListener('input',draw);
   await showPublicPageData('faq',({items})=>{
     if(!content.isConnected)return;
-    const expanded=new Set([...list.querySelectorAll('details[open]')].map(details=>details.dataset.disclosure));
-    list.replaceChildren();
-    status.textContent=items.length?'':'Ｑ＆Ａはまだ登録されていません。';
-    for(const [category,label] of faqCategories){
-      const questions=items.filter(item=>item.category===category);
-      list.insertAdjacentHTML('beforeend',`<details class="ops-card info-disclosure" data-disclosure="${category}"${expanded.has(category)?' open':''}>
-        <summary>${label}</summary>
-        ${questions.length?`<div class="info-disclosures">${questions.map(item=>`
-          <details class="ops-card info-disclosure" data-disclosure="${esc(category+':'+item.question)}"${expanded.has(category+':'+item.question)?' open':''}><summary>${esc(item.question)}</summary>
-          <p class="about-copy">${esc(item.answer)}</p></details>`).join('')}</div>`:
-          '<p class="hint">このカテゴリーにはまだ質問がありません。</p>'}
-      </details>`);
-    }
-  },()=>{status.textContent='Ｑ＆Ａを取得できませんでした。';});
+    records=[...items].sort(compareFaq).map((item,position)=>({item,tags:faqTags(item),position}));
+    draw();
+  },()=>{if(content.isConnected)status.textContent='Ｑ＆Ａを取得できませんでした。';});
 }
 function faqAdminPanel(){
   return `<section class="ops-card"><form id="faqForm">
@@ -3568,15 +3585,19 @@ async function initFaqAdmin(){
   function append(item={}){
     const id='faq-'+nextId++;
     rows.insertAdjacentHTML('beforeend',`<fieldset class="ops-card"><legend>質問と回答</legend>
-      <div class="field"><label for="${id}-category">カテゴリー</label>
-      <select id="${id}-category" name="category">${faqCategories.map(([value,label])=>
-        `<option value="${value}"${item.category===value?' selected':''}>${label}</option>`).join('')}</select></div>
+      <div class="field"><label for="${id}-tags">タグ（任意）</label>
+      <input id="${id}-tags" name="tags" maxlength="248" placeholder="入部, 観測" value="${esc(faqTags(item).join(', '))}">
+      <p class="hint">読点またはカンマで区切って、最大8個まで入力できます。</p></div>
+      <div class="field"><label for="${id}-reading">読みがな（任意）</label>
+      <input id="${id}-reading" name="reading" maxlength="150" placeholder="しつもんのよみがな" value="${esc(item.reading??'')}">
+      <p class="hint">漢字を含む質問の並び順を指定できます。</p></div>
       <div class="field"><label for="${id}-question">質問</label>
       <input id="${id}-question" name="question" maxlength="150" required value="${esc(item.question??'')}"></div>
       <div class="field"><label for="${id}-answer">回答</label>
       <textarea id="${id}-answer" name="answer" rows="4" maxlength="2000" required>${esc(item.answer??'')}</textarea></div>
       <button type="button" class="secondary">一覧から外す</button></fieldset>`);
     const row=rows.lastElementChild;
+    row.dataset.legacyCategory=item.category??'other';
     row.querySelector('button').onclick=()=>{row.remove();add.disabled=false;};
     add.disabled=rows.children.length>=limit;
     return row;
@@ -3585,16 +3606,19 @@ async function initFaqAdmin(){
   try{
     const data=await api('faq');
     revision=data.revision;
-    data.items.forEach(append);
+    [...data.items].sort(compareFaq).forEach(append);
     add.disabled=rows.children.length>=limit;
     save.disabled=false;
     status.textContent='';
   }catch{status.textContent='Ｑ＆Ａを取得できませんでした。';}
-  add.onclick=()=>append().querySelector('input').focus();
+  add.onclick=()=>append().querySelector('[name=question]').focus();
   bindSave('faqForm','faqStatus',async()=>{
-    const items=Array.from(rows.children,row=>Object.fromEntries(
-      Array.from(row.querySelectorAll('[name]'),input=>[input.name,input.value.trim()])
-    ));
+    const items=Array.from(rows.children,row=>{
+      const read=name=>row.querySelector('[name='+name+']').value.trim();
+      const tags=[...new Set(read('tags').split(/[、,，]/).map(tag=>tag.trim()).filter(Boolean))];
+      if(tags.length>8||tags.some(tag=>tag.length>30))throw new Error('タグは8個まで、1個30文字以内で入力してください。');
+      return {category:row.dataset.legacyCategory,question:read('question'),answer:read('answer'),reading:read('reading'),tags};
+    }).sort(compareFaq);
     const controls=[add,...rows.children];
     controls.forEach(control=>control.disabled=true);
     try{({revision}=await api('faq','PUT',{items,revision}));rememberPageData('faq',{items,revision});}
