@@ -200,8 +200,9 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .top .header-clock{display:grid;justify-items:end;gap:1px;line-height:1.3;white-space:nowrap}
 .header-clock time{font-variant-numeric:tabular-nums}
 .header-date-short{display:none}
+.site-data-warning:not([hidden]){display:block;margin:0 0 8px;padding:7px 12px;border:1px solid #e2c1a4;border-radius:10px;background:#fff6eb;color:#673a22;font-size:.85rem;line-height:1.4;overflow-wrap:anywhere}
 .brand-season-leaves{
-  position:absolute;z-index:0;inset:auto 3px 0;height:25px;overflow:hidden;pointer-events:none;
+  position:absolute;z-index:0;inset:auto auto 0 50%;width:var(--hercules-viewport-width,100%);min-width:100%;height:25px;transform:translateX(-50%);overflow:hidden;pointer-events:none;
   --leaf-shape:polygon(0 65%,20% 27%,63% 4%,100% 16%,84% 63%,44% 91%,15% 86%);
 }
 .brand-season-leaves[data-season="spring"]{--leaf-a:#c9869e;--leaf-b:#e9a9be;--leaf-c:#f0b9ce;--leaf-shape:polygon(0 61%,17% 27%,42% 7%,65% 4%,77% 21%,93% 13%,100% 39%,83% 72%,50% 94%,19% 92%)}
@@ -240,7 +241,15 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 }
 @media(prefers-reduced-motion:no-preference){
   .brand-season-leaves{height:100%}
-  .brand-season-leaves i:nth-child(2n){animation:header-gust 24s var(--leaf-delay) infinite}
+  .brand-season-leaves:not([data-season="winter"]) i:nth-child(2n){animation:header-gust 24s var(--leaf-delay) infinite}
+  .brand-season-leaves[data-season="winter"] i:nth-child(2n){bottom:100%;animation:hercules-snow-drift var(--snow-duration,10s) var(--snow-delay,-3s) linear infinite}
+  @keyframes hercules-snow-drift{
+    0%{opacity:0;transform:translate3d(0,-3px,0) rotate(var(--leaf-angle))}
+    16%{opacity:.82}
+    40%{transform:translate3d(var(--snow-sway,11px),20px,0) rotate(calc(var(--leaf-angle) + 36deg))}
+    70%{opacity:.66;transform:translate3d(calc(var(--snow-sway,11px) * -0.5),41px,0) rotate(calc(var(--leaf-angle) + 65deg))}
+    100%{opacity:0;transform:translate3d(var(--snow-sway,11px),72px,0) rotate(calc(var(--leaf-angle) + 110deg))}
+  }
   @keyframes header-gust{
     0%,39%,59%,100%{transform:rotate(var(--leaf-angle))}
     44%{transform:translate(10px,-15px) rotate(calc(var(--leaf-angle) + 50deg))}
@@ -254,6 +263,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   .header-date-long{display:none}
   .header-date-short{display:inline}
   .top-right{gap:7px}
+  .site-sticky > .top{gap:8px}
 }
 @media(min-width:900px){
   :root[data-desktop-ui="future"]{
@@ -423,11 +433,39 @@ function preloadAdmin(page,token){
     requests.set(adminReadKey(url,method),request);
   }
 }
-async function pagesFetch(input, options = {}) {
+const pageDataFailures=new Map();
+const siteWideReadPaths=new Set(['/api/announcements','/api/club-notices']);
+function currentDataRoute(){const value=pagePath();return value.endsWith('/')?value.slice(0,-1)||'/':value;}
+function outageScope(url,method,route){
+  const path=url.pathname;
+  if(method!=='GET'&&!(method==='POST'&&['/api/admin/config','/api/admin/quiz'].includes(path)))return null;
+  if(siteWideReadPaths.has(path))return '*';
+  if(route==='/admin'||route.startsWith('/admin/'))return path==='/api/admin/session'?null:route;
+  if(route==='/')return ['/api/home','/api/settings','/api/countdowns','/api/news','/api/sky'].includes(path)||
+    path.startsWith('/api/bus-timetable/')?route:null;
+  if(route==='/meeting-offline'&&path==='/api/home')return route;
+  if(route==='/photos/cat'&&path.startsWith('/api/photos'))return route;
+  return path==='/api'+route||path.startsWith('/api'+route+'/')?route:null;
+}
+function refreshDataOutageNotice(){
+  const route=currentDataRoute();
+  const banner=document.getElementById('siteDataWarning');
+  if(banner)banner.hidden=![...pageDataFailures.values()].some(scope=>scope==='*'||scope===route);
+}
+function recordDataResponse(url,method,route,failed){
+  const scope=outageScope(url,method,route);
+  if(!scope||!(scope==='*'||route===currentDataRoute()))return;
+  const key=scope+' '+url.pathname;
+  if(failed)pageDataFailures.set(key,scope);
+  else pageDataFailures.delete(key);
+  refreshDataOutageNotice();
+}
+async function pagesFetch(input, options = {}, monitorOutage=true, forcePublic=false) {
   const url = new URL(input,location.href);
   if (url.origin !== sitesOrigin || !url.pathname.startsWith('/api/')) return fetch(input,options);
-  const token=isAdminPage()?currentAdminToken():'';
-  const method=options.method??'GET';
+  const token=!forcePublic&&isAdminPage()?currentAdminToken():'';
+  const method=(options.method??'GET').toUpperCase();
+  const dataRoute=currentDataRoute();
   const preload=adminPreload;
   const key=adminReadKey(url,method);
   let response;
@@ -439,7 +477,15 @@ async function pagesFetch(input, options = {}) {
       response=await pending;
     }
   }
-  response??=await fetchGateway(input,options,token);
+  try{response??=await fetchGateway(input,options,token);}
+  catch(error){
+    if(monitorOutage&&error?.name!=='AbortError'&&!options.signal?.aborted)recordDataResponse(url,method,dataRoute,true);
+    throw error;
+  }
+  if(monitorOutage){
+    if(response.ok)recordDataResponse(url,method,dataRoute,false);
+    else if(response.status>=500||response.status===429)recordDataResponse(url,method,dataRoute,true);
+  }
   if(response.ok&&method!=='GET'){
     if(url.pathname==='/api/calendar')invalidatePageData('calendar');
     const changed=url.pathname.slice('/api/'.length).match(/^(club-notices|faq|university|bus-timetable\/(?:shin-narashino|tsudanuma))(?=\/|$)/)?.[1];
@@ -490,13 +536,24 @@ function bindPagesLogin(form, onSuccess) {
   };
 }
 async function galleryFetch(url,options,state){
+  const route=currentDataRoute(),endpoint=new URL(url,location.href);
   for(let attempt=0;;attempt++){
-    const response=await pagesFetch(url,options);
-    if(response.status!==503)return response;
+    let response;
+    try{response=await pagesFetch(url,options,false);}
+    catch(error){
+      if(error?.name!=='AbortError'&&!options.signal?.aborted)recordDataResponse(endpoint,'GET',route,true);
+      throw error;
+    }
+    if(response.status!==503){
+      if(response.ok||response.status>=500||response.status===429)recordDataResponse(endpoint,'GET',route,!response.ok);
+      return response;
+    }
     const result=await response.clone().json().catch(()=>null);
-    if(!result?.preparing)return response;
+    if(!result?.preparing||attempt>=(state?12:7)){
+      recordDataResponse(endpoint,'GET',route,true);
+      return response;
+    }
     if(state)state.preparing=true;
-    if(attempt>=(state?12:7))return response;
     await new Promise(resolve=>setTimeout(resolve,2000));
   }
 }
@@ -915,9 +972,13 @@ function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
 }
 async function api(path,method='GET',body,galleryState){
+  const route=currentDataRoute();
   const fetcher=method==='GET'&&path.startsWith('photos?')?galleryFetch:pagesFetch;
   const response=await fetcher(sitesOrigin+'/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)},galleryState);
-  const result=await response.json();
+  const result=await response.json().catch(error=>{
+    if(response.ok)recordDataResponse(new URL('/api/'+path,sitesOrigin),method,route,true);
+    throw error;
+  });
   if(!response.ok)throw Error(result.error||'操作できませんでした。');
   return result;
 }
@@ -1528,7 +1589,16 @@ document.addEventListener('click',event=>{
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
 const headerMonthFormat=new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'Asia/Tokyo'});
-const headerTimeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Tokyo'});
+const headerTimeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Tokyo'});
+function headerTime(now){
+  const parts=Object.fromEntries(headerTimeFormat.formatToParts(now).map(({type,value})=>[type,value]));
+  return parts.hour+'時'+parts.minute+'分'+parts.second+'秒';
+}
+function measureHeaderDecoration(){
+  const width=document.documentElement.clientWidth;
+  if(width>0)document.documentElement.style.setProperty('--hercules-viewport-width',width+'px');
+}
+window.addEventListener('resize',measureHeaderDecoration,{passive:true});
 const headerShortDate=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',timeZone:'Asia/Tokyo'});
 function headerSeason(now){
   const month=Number(headerMonthFormat.format(now));
@@ -1536,35 +1606,41 @@ function headerSeason(now){
 }
 function headerSeasonLeaves(now=new Date()){
   const leaves=Array.from({length:30},(_,i)=>{
-    const x=1+i*3.25+(i%3)*.43, y=(i*7)%12, size=6+(i*5)%9, angle=(i*37)%150-75;
-    return `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg;--leaf-delay:${(i%5)*.17}s"></i>`;
+    const x=.1+i*(99.35/29), y=(i*7)%12, size=6+(i*5)%9, angle=(i*37)%150-75;
+    return `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg;--leaf-delay:${(i%5)*.17}s;--snow-delay:-${(i*29%91)/10}s;--snow-duration:${7+(i*5%9)}s;--snow-sway:${(i%4<2?1:-1)*(7+i%19)}px"></i>`;
   });
   return `<span class="brand-season-leaves" data-season="${headerSeason(now)}" aria-hidden="true">${leaves.join('')}</span>`;
 }
 function headerClock(now){
   return `<span class="date header-clock"><span class="header-date-long">${displayDate(now)}</span>
-    <span class="header-date-short">${headerShortDate.format(now)}</span><time>${headerTimeFormat.format(now)}</time></span>`;
+    <span class="header-date-short">${headerShortDate.format(now)}</span><time datetime="${now.toISOString()}">${headerTime(now)}</time></span>`;
 }
-let headerMinuteTimer;
+let headerSecondTimer;
 function refreshHeaderClock(){
-  clearTimeout(headerMinuteTimer);
+  clearTimeout(headerSecondTimer);
   const now=new Date();
   for(const clock of document.querySelectorAll('.header-clock')){
     clock.querySelector('.header-date-long').textContent=displayDate(now);
     clock.querySelector('.header-date-short').textContent=headerShortDate.format(now);
-    clock.querySelector('time').textContent=headerTimeFormat.format(now);
+    const time=clock.querySelector('time');
+    time.textContent=headerTime(now);
+    time.dateTime=now.toISOString();
   }
   const leaves=document.querySelector('.brand-season-leaves');
   if(leaves){
-    leaves.dataset.season=headerSeason(now);
-    headerMinuteTimer=setTimeout(refreshHeaderClock,60000-Date.now()%60000);
+    const season=headerSeason(now);
+    if(leaves.dataset.season!==season)leaves.dataset.season=season;
   }
+  if(document.querySelector('.header-clock')&&!document.hidden)
+    headerSecondTimer=setTimeout(refreshHeaderClock,1000-Date.now()%1000);
 }
 function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   queueMicrotask(refreshClubNotices);
   queueMicrotask(refreshHeaderClock);
+  queueMicrotask(measureHeaderDecoration);
+  queueMicrotask(refreshDataOutageNotice);
   const now=new Date();
-  return `<div class="site-sticky"><header class="top">${headerSeasonLeaves(now)}<button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?headerClock(now):''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
+  return `<div class="site-sticky"><header class="top">${headerSeasonLeaves(now)}<button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${headerClock(now)}${announcementMarkup()}${menuMarkup()}</div></header><p id="siteDataWarning" class="site-data-warning" role="status" hidden>現在、一時的にデータを取得できません。</p>${clubNoticeHeader()}
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
 function clubNoticeHeader(){
@@ -1709,7 +1785,7 @@ async function loadAnnouncements(force=false){
   if(!force&&Date.now()-announcementLoadedAt<20000)return true;
   announcementRequest=(async()=>{
     try{
-      const response=await fetch(sitesOrigin+'/api/announcements',{credentials:'omit',redirect:'error',cache:'no-store'});
+      const response=await pagesFetch(sitesOrigin+'/api/announcements',{cache:'no-store'},true,true);
       if(!response.ok)return false;
       const rows=await response.json();
       if(!Array.isArray(rows))return false;
