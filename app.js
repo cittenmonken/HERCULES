@@ -631,31 +631,46 @@ function pinnedStrip(){
   return items.length?`<nav class="pinned-strip" aria-label="ヘッダー固定イベント">${items.map(event=>`<button class="pin-chip" data-detail="countdown-${event.id}">${lineIcon(countdownIcon(event.icon))} ${esc(event.title)}${event.showCountdown?'　'+countDown(event):''}</button>`).join('')}</nav>`:'';
 }
 function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}<button type="button" class="card-foot news-card-foot" data-detail="news">タップして詳細 →</button></section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
-function meetingFriday(now=new Date()){
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
-  const part=type=>Number(parts.find(p=>p.type===type).value);
-  const date=new Date(Date.UTC(part('year'),part('month')-1,part('day')));
-  date.setUTCDate(date.getUTCDate()+(5-date.getUTCDay()+7)%7);
-  return displayDate(date)+'（金）';
+const meetingDateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'});
+function meetingDateValue(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value?date:null;
+}
+function meetingSchedule(settings=data, today=jstDay(new Date())){
+  const todayDate=meetingDateValue(today), anchor=meetingDateValue(settings.meetingDate);
+  const repeats=settings.meetingRepeat===true;
+  let next=anchor&&(!repeats||anchor>=todayDate)?new Date(anchor):new Date(todayDate);
+  if(!anchor||(repeats&&anchor<todayDate)){
+    const weekday=anchor?.getUTCDay()??5;
+    next.setUTCDate(next.getUTCDate()+(weekday-next.getUTCDay()+7)%7);
+  }
+  const date=next.toISOString().slice(0,10);
+  const start=settings.meetingHolidayStart, end=settings.meetingHolidayEnd;
+  const inHoliday=day=>day>=start&&day<=end;
+  const holiday=!!(meetingDateValue(start)&&meetingDateValue(end)&&start<=end&&
+    (inHoliday(today)||(date>=today&&inHoliday(date))));
+  const validStatuses=['scheduled','cancelled','pending'];
+  const status=holiday?'holiday':settings.meetingStatusDate===date&&validStatuses.includes(settings.meetingStatus)
+    ?settings.meetingStatus:repeats?'scheduled':'pending';
+  return {date,status,holiday,start,end};
 }
 function meetingDisplay(){
-  if(!data.meetingDate)return meetingFriday();
-  return new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'}).format(new Date(data.meetingDate+'T00:00:00+09:00'));
+  const current=meetingSchedule();
+  const label=iso=>meetingDateFormat.format(meetingDateValue(iso));
+  return current.holiday?`${label(current.start)}〜${label(current.end)}`:label(current.date);
 }
 const defaultDescription='千葉工業大学 文化会 天文研究部「ヘラクレス」の情報ページです。';
 const siteDescription=()=>esc(data.description??defaultDescription);
-function meetingStatus(){
-  const today=new Date(jstDay(new Date())+'T00:00:00Z');
-  today.setUTCDate(today.getUTCDate()+(5-today.getUTCDay()+7)%7);
-  const date=data.meetingDate||today.toISOString().slice(0,10);
-  return data.meetingStatusDate===date?data.meetingStatus:'pending';
-}
+function meetingStatus(){return meetingSchedule().status;}
+function meetingLocation(){return meetingSchedule().holiday?'':data.location||'';}
+function meetingNotes(){return meetingSchedule().holiday?'':data.meeting||'';}
 function meetingBadge(){
-  const labels={scheduled:'開催予定',cancelled:'中止',pending:'開催未定'};
+  const labels={scheduled:'開催予定',cancelled:'中止',pending:'開催未定',holiday:'長期休み・休止'};
   const status=meetingStatus();
-  return `<span class="meeting-badge ${Object.hasOwn(labels,status)?status:'pending'}">${labels[status]||labels.pending}</span>`;
+  return `<span class="meeting-badge ${status==='holiday'?'cancelled':status}">${labels[status]}</span>`;
 }
-function meetingCardBody(){return `<div id="homeMeeting" class="card-body"><div class="value" data-meeting-date>${meetingDisplay()}</div><div class="meeting-summary"><span data-meeting-status>${meetingBadge()}</span><span>${esc(data.location||"—")}</span></div>${data.meeting?`<div class="meeting-notes meeting-preview">${esc(data.meeting)}</div>`:''}</div>`;}
+function meetingCardBody(){return `<div id="homeMeeting" class="card-body"><div class="value" data-meeting-date>${meetingDisplay()}</div><div class="meeting-summary"><span data-meeting-status>${meetingBadge()}</span><span data-meeting-location data-hide-when-paused ${meetingSchedule().holiday?'hidden':''}>${esc(meetingLocation()||"—")}</span></div><div class="meeting-notes meeting-preview" data-meeting-notes data-hide-when-paused ${!meetingNotes()?'hidden':''}>${esc(meetingNotes())}</div></div>`;}
 function bindHomeDetails(root){
   root.querySelectorAll('[data-detail]').forEach(button=>{button.onclick=()=>show(button.dataset.detail);});
 }
@@ -671,7 +686,7 @@ function updateHomeDetails(){
 const jstYearFormat=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric'});
 const currentJstYear=()=>jstYearFormat.format(new Date());
 function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}${busTimetableCard()}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
-const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p>場所　${esc(data.location||"—")}</p><div><strong>特記事項</strong><div class="meeting-notes">${esc(data.meeting||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
+const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p data-meeting-published ${meetingSchedule().holiday?'hidden':''}>場所　<span data-meeting-location>${esc(meetingLocation()||"—")}</span></p><div data-meeting-published ${meetingSchedule().holiday?'hidden':''}><strong>特記事項</strong><div class="meeting-notes" data-meeting-notes>${esc(meetingNotes()||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
 async function show(id,settingsReadBefore){
   const item=id.startsWith('countdown-')?countdowns.find(event=>String(event.id)===id.slice(10)&&!eventExpired(event)):null;
   const detail=item?[eventLink(item.title,item.eventUrl),()=>eventDetails(item)]:details[id];
@@ -1127,8 +1142,8 @@ function admin(page){
       <div class="feature-links"><button type="submit" class="primary">登録　差し替え</button><button type="button" class="secondary" id="calendarRemove" hidden>掲載を取り下げる</button></div>
       <p id="calendarStatus" role="status"></p></form></section>`,
 
-    meeting:()=>`<section class="ops-card"><h2>観測会の管理</h2><p class="hint">日付を空欄にすると毎週金曜日を自動表示します。</p><p><strong data-meeting-date>${meetingDisplay()}</strong></p>
-      <form id="meetingForm"><div class="field"><label for="meetingStatusInput">開催状況</label><select id="meetingStatusInput"><option value="pending">未定</option><option value="scheduled">開催予定</option><option value="cancelled">中止</option></select></div>${field('meetingDateInput','観測会の日付（任意）','date')}<div class="field"><label for="locationInput">場所</label><input id="locationInput" maxlength="200"></div><div class="field"><label for="meetingInput">特記事項</label><textarea id="meetingInput" maxlength="2000"></textarea></div><button class="primary" id="save" disabled>観測会の設定を保存</button><p id="meetingStatus" class="ops-status hint" role="status"></p></form></section>
+    meeting:()=>`<section class="ops-card"><h2>観測会の管理</h2><p class="hint">日付を空欄にすると次の金曜日を表示します。</p><p><strong data-meeting-date>${meetingDisplay()}</strong></p>
+      <form id="meetingForm"><div class="field"><label for="meetingStatusInput">開催状況</label><select id="meetingStatusInput"><option value="pending">未定</option><option value="scheduled">開催予定</option><option value="cancelled">中止</option></select></div>${field('meetingDateInput','観測会の日付（任意）','date')}<label for="meetingRepeatInput"><input id="meetingRepeatInput" type="checkbox" style="width:auto"> 以後も毎週、同じ場所・特記事項で公開する</label><p class="hint">日付を指定した場合は、その日以降、同じ曜日に開催予定を表示します。指定日に「中止」にしても、次週以降は開催予定になります。</p><fieldset><legend>長期休み・休止期間（任意）</legend>${field('meetingHolidayStartInput','開始日','date')}${field('meetingHolidayEndInput','終了日','date')}<p class="hint">開始日・終了日を含む期間は「長期休み・休止」と表示します。空欄で休止設定を解除できます。</p></fieldset><div class="field"><label for="locationInput">場所</label><input id="locationInput" maxlength="200"></div><div class="field"><label for="meetingInput">特記事項</label><textarea id="meetingInput" maxlength="2000"></textarea></div><button class="primary" id="save" disabled>観測会の設定を保存</button><p id="meetingStatus" class="ops-status hint" role="status"></p></form></section>
       `,
     announcement:()=>`<section class="ops-card">
       <form id="announcementForm">
@@ -1272,10 +1287,15 @@ function initAdmin(page){
     const status=document.getElementById('meetingStatus');
     button.disabled=true;
     try{
-      const body=Object.fromEntries([['meetingStatus','meetingStatusInput'],['meetingDate','meetingDateInput'],['location','locationInput'],['meeting','meetingInput']].map(([key,id])=>[key,document.getElementById(id).value]));
+      const body=Object.fromEntries([['meetingStatus','meetingStatusInput'],['meetingDate','meetingDateInput'],['location','locationInput'],['meeting','meetingInput'],['meetingHolidayStart','meetingHolidayStartInput'],['meetingHolidayEnd','meetingHolidayEndInput']].map(([key,id])=>[key,document.getElementById(id).value]));
+      body.meetingRepeat=document.getElementById('meetingRepeatInput').checked;
+      if((body.meetingHolidayStart||body.meetingHolidayEnd)&&(!meetingDateValue(body.meetingHolidayStart)||!meetingDateValue(body.meetingHolidayEnd)||body.meetingHolidayStart>body.meetingHolidayEnd)){
+        status.textContent='休止期間の開始日と終了日を確認してください。';
+        return;
+      }
       const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!response.ok)throw Error();
-      data={...data,...body};
+      data={...data,...body,meetingStatusDate:body.meetingDate||meetingSchedule({...body,meetingHolidayStart:'',meetingHolidayEnd:''}).date};
       document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
       showStatus(status,'保存しました。');
     }catch{status.textContent='保存できませんでした。'}
@@ -1451,8 +1471,9 @@ async function deleteFeedback(id){
   finally{delete status.dataset.deleting;}
 }
 function fill(){
-  document.getElementById('meetingStatusInput').value=meetingStatus()||'pending';
-  for(const [id,key] of [['meetingDateInput','meetingDate'],['locationInput','location'],['meetingInput','meeting']]){
+  document.getElementById('meetingStatusInput').value=['pending','scheduled','cancelled'].includes(data.meetingStatus)?data.meetingStatus:'pending';
+  document.getElementById('meetingRepeatInput').checked=data.meetingRepeat===true;
+  for(const [id,key] of [['meetingDateInput','meetingDate'],['locationInput','location'],['meetingInput','meeting'],['meetingHolidayStartInput','meetingHolidayStart'],['meetingHolidayEndInput','meetingHolidayEnd']]){
     document.getElementById(id).value=data[key]||'';
   }
 }
@@ -2069,10 +2090,10 @@ function setupNotificationControls(){
 }
 
 function saveObservation(){
-  const status={scheduled:'開催予定',cancelled:'中止',pending:'開催未定'};
+  const status={scheduled:'開催予定',cancelled:'中止',pending:'開催未定',holiday:'長期休み・休止'};
   const snapshot={
     savedAt:Date.now(),date:meetingDisplay(),status:status[meetingStatus()]||status.pending,
-    location:data.location,notes:data.meeting
+    location:meetingLocation(),notes:meetingNotes()
   };
   try{localStorage.setItem(observationSnapshot,JSON.stringify(snapshot));return true;}
   catch{return false;}
@@ -4527,6 +4548,14 @@ setInterval(()=>{
   if(year)year.textContent=currentJstYear();
   document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
   document.querySelectorAll('[data-meeting-status]').forEach(node=>{node.innerHTML=meetingBadge()});
+  const holiday=meetingSchedule().holiday;
+  document.querySelectorAll('[data-meeting-published]').forEach(node=>{node.hidden=holiday});
+  document.querySelectorAll('[data-meeting-location]').forEach(node=>{node.textContent=meetingLocation()||'—';if(node.hasAttribute('data-hide-when-paused'))node.hidden=holiday;});
+  document.querySelectorAll('[data-meeting-notes]').forEach(node=>{
+    const preview=node.hasAttribute('data-hide-when-paused');
+    node.textContent=meetingNotes()||(preview?'':'—');
+    if(preview)node.hidden=!meetingNotes();
+  });
 },30000);
 if(!document.documentElement.hasAttribute('data-meeting-offline')){
   const registerShell=()=>void webAppWorker().catch(()=>{});
