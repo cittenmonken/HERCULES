@@ -200,8 +200,9 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 .top .header-clock{display:grid;justify-items:end;gap:1px;line-height:1.3;white-space:nowrap}
 .header-clock time{font-variant-numeric:tabular-nums}
 .header-date-short{display:none}
+.site-data-warning:not([hidden]){display:block;margin:0 0 8px;padding:7px 12px;border:1px solid #e2c1a4;border-radius:10px;background:#fff6eb;color:#673a22;font-size:.85rem;line-height:1.4;overflow-wrap:anywhere}
 .brand-season-leaves{
-  position:absolute;z-index:0;inset:auto 3px 0;height:25px;overflow:hidden;pointer-events:none;
+  position:absolute;z-index:0;inset:auto auto 0 50%;width:var(--hercules-viewport-width,100%);min-width:100%;height:25px;transform:translateX(-50%);overflow:hidden;pointer-events:none;
   --leaf-shape:polygon(0 65%,20% 27%,63% 4%,100% 16%,84% 63%,44% 91%,15% 86%);
 }
 .brand-season-leaves[data-season="spring"]{--leaf-a:#c9869e;--leaf-b:#e9a9be;--leaf-c:#f0b9ce;--leaf-shape:polygon(0 61%,17% 27%,42% 7%,65% 4%,77% 21%,93% 13%,100% 39%,83% 72%,50% 94%,19% 92%)}
@@ -240,7 +241,15 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
 }
 @media(prefers-reduced-motion:no-preference){
   .brand-season-leaves{height:100%}
-  .brand-season-leaves i:nth-child(2n){animation:header-gust 24s var(--leaf-delay) infinite}
+  .brand-season-leaves:not([data-season="winter"]) i:nth-child(2n){animation:header-gust 24s var(--leaf-delay) infinite}
+  .brand-season-leaves[data-season="winter"] i:nth-child(2n){bottom:100%;animation:hercules-snow-drift var(--snow-duration,10s) var(--snow-delay,-3s) linear infinite}
+  @keyframes hercules-snow-drift{
+    0%{opacity:0;transform:translate3d(0,-3px,0) rotate(var(--leaf-angle))}
+    16%{opacity:.82}
+    40%{transform:translate3d(var(--snow-sway,11px),20px,0) rotate(calc(var(--leaf-angle) + 36deg))}
+    70%{opacity:.66;transform:translate3d(calc(var(--snow-sway,11px) * -0.5),41px,0) rotate(calc(var(--leaf-angle) + 65deg))}
+    100%{opacity:0;transform:translate3d(var(--snow-sway,11px),72px,0) rotate(calc(var(--leaf-angle) + 110deg))}
+  }
   @keyframes header-gust{
     0%,39%,59%,100%{transform:rotate(var(--leaf-angle))}
     44%{transform:translate(10px,-15px) rotate(calc(var(--leaf-angle) + 50deg))}
@@ -254,6 +263,7 @@ dialog[open],.modal-backdrop.show .modal{overscroll-behavior:contain}
   .header-date-long{display:none}
   .header-date-short{display:inline}
   .top-right{gap:7px}
+  .site-sticky > .top{gap:8px}
 }
 @media(min-width:900px){
   :root[data-desktop-ui="future"]{
@@ -321,6 +331,18 @@ featureStyles.textContent+=`
     72%{transform:rotate(5deg)}
   }
 }
+`;
+
+featureStyles.textContent += `
+  .faq-tag-filters{min-inline-size:0;margin:0 0 12px;padding:0;border:0}
+  .faq-tag-filters legend{margin:0 0 6px;padding:0;font-weight:700;color:var(--muted);font-size:.9rem}
+  .faq-tag-options{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+  .faq-tag-options button{min-height:44px;max-inline-size:100%;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);overflow-wrap:anywhere}
+  .faq-tag-options button[aria-pressed="true"]{border-color:#32718f;background:#e1f1fa;color:#193e5d;box-shadow:inset 0 0 0 1px #32718f;font-weight:700}
+  .faq-tag-options button:focus-visible{outline:2px solid #245d79;outline-offset:2px}
+  .admin:has(> #login:not([hidden])){width:100%;max-width:none;margin-inline:0;padding-inline:clamp(12px,2.5vw,32px)}
+  .admin > #login{width:100%;min-width:0;max-width:none;margin-inline:0}
+  .admin > #login .field input{width:100%;min-width:0;max-width:100%}
 `;
 document.head.append(featureStyles);
 const sitesOrigin = 'https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site';
@@ -423,11 +445,39 @@ function preloadAdmin(page,token){
     requests.set(adminReadKey(url,method),request);
   }
 }
-async function pagesFetch(input, options = {}) {
+const pageDataFailures=new Map();
+const siteWideReadPaths=new Set(['/api/announcements','/api/club-notices']);
+function currentDataRoute(){const value=pagePath();return value.endsWith('/')?value.slice(0,-1)||'/':value;}
+function outageScope(url,method,route){
+  const path=url.pathname;
+  if(method!=='GET'&&!(method==='POST'&&['/api/admin/config','/api/admin/quiz'].includes(path)))return null;
+  if(siteWideReadPaths.has(path))return '*';
+  if(route==='/admin'||route.startsWith('/admin/'))return path==='/api/admin/session'?null:route;
+  if(route==='/')return ['/api/home','/api/settings','/api/countdowns','/api/news','/api/sky'].includes(path)||
+    path.startsWith('/api/bus-timetable/')?route:null;
+  if(route==='/meeting-offline'&&path==='/api/home')return route;
+  if(route==='/photos/cat'&&path.startsWith('/api/photos'))return route;
+  return path==='/api'+route||path.startsWith('/api'+route+'/')?route:null;
+}
+function refreshDataOutageNotice(){
+  const route=currentDataRoute();
+  const banner=document.getElementById('siteDataWarning');
+  if(banner)banner.hidden=![...pageDataFailures.values()].some(scope=>scope==='*'||scope===route);
+}
+function recordDataResponse(url,method,route,failed){
+  const scope=outageScope(url,method,route);
+  if(!scope||!(scope==='*'||route===currentDataRoute()))return;
+  const key=scope+' '+url.pathname;
+  if(failed)pageDataFailures.set(key,scope);
+  else pageDataFailures.delete(key);
+  refreshDataOutageNotice();
+}
+async function pagesFetch(input, options = {}, monitorOutage=true, forcePublic=false) {
   const url = new URL(input,location.href);
   if (url.origin !== sitesOrigin || !url.pathname.startsWith('/api/')) return fetch(input,options);
-  const token=isAdminPage()?currentAdminToken():'';
-  const method=options.method??'GET';
+  const token=!forcePublic&&isAdminPage()?currentAdminToken():'';
+  const method=(options.method??'GET').toUpperCase();
+  const dataRoute=currentDataRoute();
   const preload=adminPreload;
   const key=adminReadKey(url,method);
   let response;
@@ -439,7 +489,15 @@ async function pagesFetch(input, options = {}) {
       response=await pending;
     }
   }
-  response??=await fetchGateway(input,options,token);
+  try{response??=await fetchGateway(input,options,token);}
+  catch(error){
+    if(monitorOutage&&error?.name!=='AbortError'&&!options.signal?.aborted)recordDataResponse(url,method,dataRoute,true);
+    throw error;
+  }
+  if(monitorOutage){
+    if(response.ok)recordDataResponse(url,method,dataRoute,false);
+    else if(response.status>=500||response.status===429)recordDataResponse(url,method,dataRoute,true);
+  }
   if(response.ok&&method!=='GET'){
     if(url.pathname==='/api/calendar')invalidatePageData('calendar');
     const changed=url.pathname.slice('/api/'.length).match(/^(club-notices|faq|university|bus-timetable\/(?:shin-narashino|tsudanuma))(?=\/|$)/)?.[1];
@@ -490,13 +548,24 @@ function bindPagesLogin(form, onSuccess) {
   };
 }
 async function galleryFetch(url,options,state){
+  const route=currentDataRoute(),endpoint=new URL(url,location.href);
   for(let attempt=0;;attempt++){
-    const response=await pagesFetch(url,options);
-    if(response.status!==503)return response;
+    let response;
+    try{response=await pagesFetch(url,options,false);}
+    catch(error){
+      if(error?.name!=='AbortError'&&!options.signal?.aborted)recordDataResponse(endpoint,'GET',route,true);
+      throw error;
+    }
+    if(response.status!==503){
+      if(response.ok||response.status>=500||response.status===429)recordDataResponse(endpoint,'GET',route,!response.ok);
+      return response;
+    }
     const result=await response.clone().json().catch(()=>null);
-    if(!result?.preparing)return response;
+    if(!result?.preparing||attempt>=(state?12:7)){
+      recordDataResponse(endpoint,'GET',route,true);
+      return response;
+    }
     if(state)state.preparing=true;
-    if(attempt>=(state?12:7))return response;
     await new Promise(resolve=>setTimeout(resolve,2000));
   }
 }
@@ -631,31 +700,46 @@ function pinnedStrip(){
   return items.length?`<nav class="pinned-strip" aria-label="ヘッダー固定イベント">${items.map(event=>`<button class="pin-chip" data-detail="countdown-${event.id}">${lineIcon(countdownIcon(event.icon))} ${esc(event.title)}${event.showCountdown?'　'+countDown(event):''}</button>`).join('')}</nav>`:'';
 }
 function card(id,cls,icon,title,body){if(id==='news')return `<section class="card ${cls}"><button class="card-head" data-detail="news" style="border:0;background:transparent;color:inherit;padding:0"><span class="glyph">${icon}</span><span>${title}</span></button>${body}<button type="button" class="card-foot news-card-foot" data-detail="news">タップして詳細 →</button></section>`;return `<button class="card ${cls}" data-detail="${id}"><div class="card-head"><span class="glyph">${icon}</span><span>${title}</span></div>${body}<span class="card-foot">タップして詳細 →</span></button>`}
-function meetingFriday(now=new Date()){
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
-  const part=type=>Number(parts.find(p=>p.type===type).value);
-  const date=new Date(Date.UTC(part('year'),part('month')-1,part('day')));
-  date.setUTCDate(date.getUTCDate()+(5-date.getUTCDay()+7)%7);
-  return displayDate(date)+'（金）';
+const meetingDateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'});
+function meetingDateValue(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value?date:null;
+}
+function meetingSchedule(settings=data, today=jstDay(new Date())){
+  const todayDate=meetingDateValue(today), anchor=meetingDateValue(settings.meetingDate);
+  const repeats=settings.meetingRepeat===true;
+  let next=anchor&&(!repeats||anchor>=todayDate)?new Date(anchor):new Date(todayDate);
+  if(!anchor||(repeats&&anchor<todayDate)){
+    const weekday=anchor?.getUTCDay()??5;
+    next.setUTCDate(next.getUTCDate()+(weekday-next.getUTCDay()+7)%7);
+  }
+  const date=next.toISOString().slice(0,10);
+  const start=settings.meetingHolidayStart, end=settings.meetingHolidayEnd;
+  const inHoliday=day=>day>=start&&day<=end;
+  const holiday=!!(meetingDateValue(start)&&meetingDateValue(end)&&start<=end&&
+    (inHoliday(today)||(date>=today&&inHoliday(date))));
+  const validStatuses=['scheduled','cancelled','pending'];
+  const status=holiday?'holiday':settings.meetingStatusDate===date&&validStatuses.includes(settings.meetingStatus)
+    ?settings.meetingStatus:repeats?'scheduled':'pending';
+  return {date,status,holiday,start,end};
 }
 function meetingDisplay(){
-  if(!data.meetingDate)return meetingFriday();
-  return new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'}).format(new Date(data.meetingDate+'T00:00:00+09:00'));
+  const current=meetingSchedule();
+  const label=iso=>meetingDateFormat.format(meetingDateValue(iso));
+  return current.holiday?`${label(current.start)}〜${label(current.end)}`:label(current.date);
 }
 const defaultDescription='千葉工業大学 文化会 天文研究部「ヘラクレス」の情報ページです。';
 const siteDescription=()=>esc(data.description??defaultDescription);
-function meetingStatus(){
-  const today=new Date(jstDay(new Date())+'T00:00:00Z');
-  today.setUTCDate(today.getUTCDate()+(5-today.getUTCDay()+7)%7);
-  const date=data.meetingDate||today.toISOString().slice(0,10);
-  return data.meetingStatusDate===date?data.meetingStatus:'pending';
-}
+function meetingStatus(){return meetingSchedule().status;}
+function meetingLocation(){return meetingSchedule().holiday?'':data.location||'';}
+function meetingNotes(){return meetingSchedule().holiday?'':data.meeting||'';}
 function meetingBadge(){
-  const labels={scheduled:'開催予定',cancelled:'中止',pending:'開催未定'};
+  const labels={scheduled:'開催予定',cancelled:'中止',pending:'開催未定',holiday:'長期休み・休止'};
   const status=meetingStatus();
-  return `<span class="meeting-badge ${Object.hasOwn(labels,status)?status:'pending'}">${labels[status]||labels.pending}</span>`;
+  return `<span class="meeting-badge ${status==='holiday'?'cancelled':status}">${labels[status]}</span>`;
 }
-function meetingCardBody(){return `<div id="homeMeeting" class="card-body"><div class="value" data-meeting-date>${meetingDisplay()}</div><div class="meeting-summary"><span data-meeting-status>${meetingBadge()}</span><span>${esc(data.location||"—")}</span></div>${data.meeting?`<div class="meeting-notes meeting-preview">${esc(data.meeting)}</div>`:''}</div>`;}
+function meetingCardBody(){return `<div id="homeMeeting" class="card-body"><div class="value" data-meeting-date>${meetingDisplay()}</div><div class="meeting-summary"><span data-meeting-status>${meetingBadge()}</span><span data-meeting-location data-hide-when-paused ${meetingSchedule().holiday?'hidden':''}>${esc(meetingLocation()||"—")}</span></div><div class="meeting-notes meeting-preview" data-meeting-notes data-hide-when-paused ${!meetingNotes()?'hidden':''}>${esc(meetingNotes())}</div></div>`;}
 function bindHomeDetails(root){
   root.querySelectorAll('[data-detail]').forEach(button=>{button.onclick=()=>show(button.dataset.detail);});
 }
@@ -671,7 +755,7 @@ function updateHomeDetails(){
 const jstYearFormat=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric'});
 const currentJstYear=()=>jstYearFormat.format(new Date());
 function render(){const m=moonPhase();document.getElementById('app').innerHTML=`<div class="shell">${siteHeader({home:true})}<section class="cards home-cards">${card('meeting','large',lineIcon('meeting'),'今週の観測会',meetingCardBody())}${card('moon','mint',lineIcon('moon'),'今日の惑星情報',`<div class="card-body moonrow"><span class="moon">${m.icon}</span><div><div class="value">${m.label}</div><div class="hint">月齢 約 ${m.age.toFixed(1)} 日</div></div></div>`)}${card('weather','',lineIcon('weather'),'茜浜の天気',`<div class="card-body weatherline"><span class="weathericon" id="wxIcon">${lineIcon('weather')}</span><div><div class="value" id="wxText">取得中</div><div class="hint" id="wxTemp">千葉県習志野市 茜浜</div></div></div>`)}${card('news','news',lineIcon('news'),'今週の天文ニュース',`<div class="card-body" style="margin-left:0"><div id="newsList" class="news-list"><div class="news-state">ニュースを取得中です。</div></div></div>`)}${busTimetableCard()}<div id="homeEvents" style="display:contents">${countdownCards()}</div>${card('about','mint',lineIcon('about'),'ヘラクレスについて','')}</section><footer class="footer">©︎ 千葉工業大学 文化会 天文研究部<br>ヘラクレス <span id="herculesYear">${currentJstYear()}</span><br>All rights reserved.<br>本WebサイトはChatGPTを使用して作成しています。</footer></div>`;bindHomeDetails(document.getElementById('app'))}
-const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p>場所　${esc(data.location||"—")}</p><div><strong>特記事項</strong><div class="meeting-notes">${esc(data.meeting||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
+const details={meeting:['今週の観測会',()=>`<div class="detail-box"><div class="meeting-summary"><strong data-meeting-date>${meetingDisplay()}</strong><span data-meeting-status>${meetingBadge()}</span></div><p data-meeting-published ${meetingSchedule().holiday?'hidden':''}>場所　<span data-meeting-location>${esc(meetingLocation()||"—")}</span></p><div data-meeting-published ${meetingSchedule().holiday?'hidden':''}><strong>特記事項</strong><div class="meeting-notes" data-meeting-notes>${esc(meetingNotes()||"—")}</div></div></div>`],moon:['今日の惑星情報',()=>{let m=moonPhase();return `<div class="detail-box" style="display:flex;align-items:center;gap:16px"><span style="font-size:52px">${m.icon}</span><div><b>${m.label}</b><br>月齢 約 ${m.age.toFixed(1)} 日</div></div><div class="weather-grid" id="skyTimes">時刻を取得しています。</div><p class="hint">茜浜付近、日本時間。月齢と時刻は目安です。</p>`}],weather:['茜浜の天気',()=>`<div class="detail-box" id="detailWeather">現在の天気を取得しています。</div>${weatherLinks()}`],news:['今週の天文ニュース',()=>`<div id="detailNews" class="detail-list">ニュースを取得中です。</div>`],about:['ヘラクレスについて',()=>`<div class="detail-box about-copy">${siteDescription()}</div>`]};
 async function show(id,settingsReadBefore){
   const item=id.startsWith('countdown-')?countdowns.find(event=>String(event.id)===id.slice(10)&&!eventExpired(event)):null;
   const detail=item?[eventLink(item.title,item.eventUrl),()=>eventDetails(item)]:details[id];
@@ -915,9 +999,13 @@ function field(name,label,type='text',attrs=''){
   return `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" ${attrs}></div>`;
 }
 async function api(path,method='GET',body,galleryState){
+  const route=currentDataRoute();
   const fetcher=method==='GET'&&path.startsWith('photos?')?galleryFetch:pagesFetch;
   const response=await fetcher(sitesOrigin+'/api/'+path,{method,headers:body===undefined?undefined:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)},galleryState);
-  const result=await response.json();
+  const result=await response.json().catch(error=>{
+    if(response.ok)recordDataResponse(new URL('/api/'+path,sitesOrigin),method,route,true);
+    throw error;
+  });
   if(!response.ok)throw Error(result.error||'操作できませんでした。');
   return result;
 }
@@ -1127,8 +1215,8 @@ function admin(page){
       <div class="feature-links"><button type="submit" class="primary">登録　差し替え</button><button type="button" class="secondary" id="calendarRemove" hidden>掲載を取り下げる</button></div>
       <p id="calendarStatus" role="status"></p></form></section>`,
 
-    meeting:()=>`<section class="ops-card"><h2>観測会の管理</h2><p class="hint">日付を空欄にすると毎週金曜日を自動表示します。</p><p><strong data-meeting-date>${meetingDisplay()}</strong></p>
-      <form id="meetingForm"><div class="field"><label for="meetingStatusInput">開催状況</label><select id="meetingStatusInput"><option value="pending">未定</option><option value="scheduled">開催予定</option><option value="cancelled">中止</option></select></div>${field('meetingDateInput','観測会の日付（任意）','date')}<div class="field"><label for="locationInput">場所</label><input id="locationInput" maxlength="200"></div><div class="field"><label for="meetingInput">特記事項</label><textarea id="meetingInput" maxlength="2000"></textarea></div><button class="primary" id="save" disabled>観測会の設定を保存</button><p id="meetingStatus" class="ops-status hint" role="status"></p></form></section>
+    meeting:()=>`<section class="ops-card"><h2>観測会の管理</h2><p class="hint">日付を空欄にすると次の金曜日を表示します。</p><p><strong data-meeting-date>${meetingDisplay()}</strong></p>
+      <form id="meetingForm"><div class="field"><label for="meetingStatusInput">開催状況</label><select id="meetingStatusInput"><option value="pending">未定</option><option value="scheduled">開催予定</option><option value="cancelled">中止</option></select></div>${field('meetingDateInput','観測会の日付（任意）','date')}<label for="meetingRepeatInput"><input id="meetingRepeatInput" type="checkbox" style="width:auto"> 以後も毎週、同じ場所・特記事項で公開する</label><p class="hint">日付を指定した場合は、その日以降、同じ曜日に開催予定を表示します。指定日に「中止」にしても、次週以降は開催予定になります。</p><fieldset><legend>長期休み・休止期間（任意）</legend>${field('meetingHolidayStartInput','開始日','date')}${field('meetingHolidayEndInput','終了日','date')}<p class="hint">開始日・終了日を含む期間は「長期休み・休止」と表示します。空欄で休止設定を解除できます。</p></fieldset><div class="field"><label for="locationInput">場所</label><input id="locationInput" maxlength="200"></div><div class="field"><label for="meetingInput">特記事項</label><textarea id="meetingInput" maxlength="2000"></textarea></div><button class="primary" id="save" disabled>観測会の設定を保存</button><p id="meetingStatus" class="ops-status hint" role="status"></p></form></section>
       `,
     announcement:()=>`<section class="ops-card">
       <form id="announcementForm">
@@ -1272,10 +1360,15 @@ function initAdmin(page){
     const status=document.getElementById('meetingStatus');
     button.disabled=true;
     try{
-      const body=Object.fromEntries([['meetingStatus','meetingStatusInput'],['meetingDate','meetingDateInput'],['location','locationInput'],['meeting','meetingInput']].map(([key,id])=>[key,document.getElementById(id).value]));
+      const body=Object.fromEntries([['meetingStatus','meetingStatusInput'],['meetingDate','meetingDateInput'],['location','locationInput'],['meeting','meetingInput'],['meetingHolidayStart','meetingHolidayStartInput'],['meetingHolidayEnd','meetingHolidayEndInput']].map(([key,id])=>[key,document.getElementById(id).value]));
+      body.meetingRepeat=document.getElementById('meetingRepeatInput').checked;
+      if((body.meetingHolidayStart||body.meetingHolidayEnd)&&(!meetingDateValue(body.meetingHolidayStart)||!meetingDateValue(body.meetingHolidayEnd)||body.meetingHolidayStart>body.meetingHolidayEnd)){
+        status.textContent='休止期間の開始日と終了日を確認してください。';
+        return;
+      }
       const response=await pagesFetch('https://cit-tenmon-service-gateway.rt-earth616.chatgpt.site/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!response.ok)throw Error();
-      data={...data,...body};
+      data={...data,...body,meetingStatusDate:body.meetingDate||meetingSchedule({...body,meetingHolidayStart:'',meetingHolidayEnd:''}).date};
       document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
       showStatus(status,'保存しました。');
     }catch{status.textContent='保存できませんでした。'}
@@ -1451,8 +1544,9 @@ async function deleteFeedback(id){
   finally{delete status.dataset.deleting;}
 }
 function fill(){
-  document.getElementById('meetingStatusInput').value=meetingStatus()||'pending';
-  for(const [id,key] of [['meetingDateInput','meetingDate'],['locationInput','location'],['meetingInput','meeting']]){
+  document.getElementById('meetingStatusInput').value=['pending','scheduled','cancelled'].includes(data.meetingStatus)?data.meetingStatus:'pending';
+  document.getElementById('meetingRepeatInput').checked=data.meetingRepeat===true;
+  for(const [id,key] of [['meetingDateInput','meetingDate'],['locationInput','location'],['meetingInput','meeting'],['meetingHolidayStartInput','meetingHolidayStart'],['meetingHolidayEndInput','meetingHolidayEnd']]){
     document.getElementById(id).value=data[key]||'';
   }
 }
@@ -1528,7 +1622,16 @@ document.addEventListener('click',event=>{
   cat.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0)'}],{duration:duration*reveal});
 });
 const headerMonthFormat=new Intl.DateTimeFormat('en',{month:'numeric',timeZone:'Asia/Tokyo'});
-const headerTimeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Tokyo'});
+const headerTimeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Tokyo'});
+function headerTime(now){
+  const parts=Object.fromEntries(headerTimeFormat.formatToParts(now).map(({type,value})=>[type,value]));
+  return parts.hour+'時'+parts.minute+'分'+parts.second+'秒';
+}
+function measureHeaderDecoration(){
+  const width=document.documentElement.clientWidth;
+  if(width>0)document.documentElement.style.setProperty('--hercules-viewport-width',width+'px');
+}
+window.addEventListener('resize',measureHeaderDecoration,{passive:true});
 const headerShortDate=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',timeZone:'Asia/Tokyo'});
 function headerSeason(now){
   const month=Number(headerMonthFormat.format(now));
@@ -1536,35 +1639,41 @@ function headerSeason(now){
 }
 function headerSeasonLeaves(now=new Date()){
   const leaves=Array.from({length:30},(_,i)=>{
-    const x=1+i*3.25+(i%3)*.43, y=(i*7)%12, size=6+(i*5)%9, angle=(i*37)%150-75;
-    return `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg;--leaf-delay:${(i%5)*.17}s"></i>`;
+    const x=.1+i*(99.35/29), y=(i*7)%12, size=6+(i*5)%9, angle=(i*37)%150-75;
+    return `<i style="--leaf-x:${x}%;--leaf-y:${y}px;--leaf-size:${size}px;--leaf-angle:${angle}deg;--leaf-delay:${(i%5)*.17}s;--snow-delay:-${(i*29%91)/10}s;--snow-duration:${7+(i*5%9)}s;--snow-sway:${(i%4<2?1:-1)*(7+i%19)}px"></i>`;
   });
   return `<span class="brand-season-leaves" data-season="${headerSeason(now)}" aria-hidden="true">${leaves.join('')}</span>`;
 }
 function headerClock(now){
   return `<span class="date header-clock"><span class="header-date-long">${displayDate(now)}</span>
-    <span class="header-date-short">${headerShortDate.format(now)}</span><time>${headerTimeFormat.format(now)}</time></span>`;
+    <span class="header-date-short">${headerShortDate.format(now)}</span><time datetime="${now.toISOString()}">${headerTime(now)}</time></span>`;
 }
-let headerMinuteTimer;
+let headerSecondTimer;
 function refreshHeaderClock(){
-  clearTimeout(headerMinuteTimer);
+  clearTimeout(headerSecondTimer);
   const now=new Date();
   for(const clock of document.querySelectorAll('.header-clock')){
     clock.querySelector('.header-date-long').textContent=displayDate(now);
     clock.querySelector('.header-date-short').textContent=headerShortDate.format(now);
-    clock.querySelector('time').textContent=headerTimeFormat.format(now);
+    const time=clock.querySelector('time');
+    time.textContent=headerTime(now);
+    time.dateTime=now.toISOString();
   }
   const leaves=document.querySelector('.brand-season-leaves');
   if(leaves){
-    leaves.dataset.season=headerSeason(now);
-    headerMinuteTimer=setTimeout(refreshHeaderClock,60000-Date.now()%60000);
+    const season=headerSeason(now);
+    if(leaves.dataset.season!==season)leaves.dataset.season=season;
   }
+  if(document.querySelector('.header-clock')&&!document.hidden)
+    headerSecondTimer=setTimeout(refreshHeaderClock,1000-Date.now()%1000);
 }
 function siteHeader({home=false,adminBack=false,adminControls=false}={}){
   queueMicrotask(refreshClubNotices);
   queueMicrotask(refreshHeaderClock);
+  queueMicrotask(measureHeaderDecoration);
+  queueMicrotask(refreshDataOutageNotice);
   const now=new Date();
-  return `<div class="site-sticky"><header class="top">${headerSeasonLeaves(now)}<button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${home?headerClock(now):''}${announcementMarkup()}${menuMarkup()}</div></header>${clubNoticeHeader()}
+  return `<div class="site-sticky"><header class="top">${headerSeasonLeaves(now)}<button class="brand-icon" type="button" title="ページを更新" aria-label="ページを更新" data-action="reload"><img class="brand-symbol" alt="" src="/HERCULES/hercules-brand-symbol.webp"></button><span class="brand-wordmark-wrap"><img class="brand-wordmark" alt="HERCULES" src="/HERCULES/hercules-brand-wordmark.webp"><button type="button" class="brand-cat-trigger"${brandCatActivated?' disabled':''} aria-label="猫のアニメーション"></button></span><div class="top-right">${headerClock(now)}${announcementMarkup()}${menuMarkup()}</div></header><p id="siteDataWarning" class="site-data-warning" role="status" hidden>現在、一時的にデータを取得できません。</p>${clubNoticeHeader()}
     ${home?`<div id="homePinned" style="display:contents">${pinnedStrip()}</div>`:`<nav class="site-back" aria-label="戻る"><a class="admin-link" href="/HERCULES/">← ホーム</a>${adminBack?'<a class="admin-link" id="adminBack" href="/HERCULES/admin" hidden>← 運営</a>':''}${adminControls?'<button type="button" class="admin-link" id="adminLogout" hidden>ログアウト</button>':''}</nav>`}</div>`;
 }
 function clubNoticeHeader(){
@@ -1709,7 +1818,7 @@ async function loadAnnouncements(force=false){
   if(!force&&Date.now()-announcementLoadedAt<20000)return true;
   announcementRequest=(async()=>{
     try{
-      const response=await fetch(sitesOrigin+'/api/announcements',{credentials:'omit',redirect:'error',cache:'no-store'});
+      const response=await pagesFetch(sitesOrigin+'/api/announcements',{cache:'no-store'},true,true);
       if(!response.ok)return false;
       const rows=await response.json();
       if(!Array.isArray(rows))return false;
@@ -2069,10 +2178,10 @@ function setupNotificationControls(){
 }
 
 function saveObservation(){
-  const status={scheduled:'開催予定',cancelled:'中止',pending:'開催未定'};
+  const status={scheduled:'開催予定',cancelled:'中止',pending:'開催未定',holiday:'長期休み・休止'};
   const snapshot={
     savedAt:Date.now(),date:meetingDisplay(),status:status[meetingStatus()]||status.pending,
-    location:data.location,notes:data.meeting
+    location:meetingLocation(),notes:meetingNotes()
   };
   try{localStorage.setItem(observationSnapshot,JSON.stringify(snapshot));return true;}
   catch{return false;}
@@ -3533,12 +3642,52 @@ const compareFaq=(a,b)=>faqCollator.compare(faqSearchKey(a.reading||a.question),
   ||faqCollator.compare(a.question,b.question);
 async function renderFaq(){
   const content=featurePage('Ｑ＆Ａ');
-  content.innerHTML='<h1>Ｑ＆Ａ</h1><div class="field"><label for="faqSearch">Ｑ＆Ａを検索</label><input id="faqSearch" type="search" placeholder="質問・回答・タグで検索" autocomplete="off" aria-controls="faqResults"></div><p role="status" aria-live="polite">Ｑ＆Ａを取得中…</p><div id="faqResults" class="info-disclosures"></div>';
+  content.innerHTML='<h1>Ｑ＆Ａ</h1><div class="field"><label for="faqSearch">Ｑ＆Ａを検索</label><input id="faqSearch" type="search" placeholder="質問・回答・タグで検索" autocomplete="off" aria-controls="faqResults"></div><fieldset class="faq-tag-filters" id="faqTagFilters" hidden><legend>タグで絞り込む</legend><div class="faq-tag-options"></div></fieldset><p role="status" aria-live="polite">Ｑ＆Ａを取得中…</p><div id="faqResults" class="info-disclosures"></div>';
   const status=content.querySelector('[role=status]');
   const list=content.querySelector('#faqResults');
   const search=content.querySelector('#faqSearch');
+  const filters=content.querySelector('#faqTagFilters');
+  const options=filters.querySelector('.faq-tag-options');
   const expanded=new Set();
-  let records=null;
+  let records=null,activeTag=null,tagChoices=[];
+  function syncTagButtons(){
+    for(const button of options.querySelectorAll('button')){
+      const tag=button.dataset.tag===''?null:tagChoices[Number(button.dataset.tag)];
+      button.setAttribute('aria-pressed',String(tag===activeTag));
+    }
+  }
+  function updateTags(){
+    const next=[...new Set(records.flatMap(record=>record.tags))].sort(faqCollator.compare);
+    if(activeTag!==null&&!next.includes(activeTag))activeTag=null;
+    filters.hidden=next.length===0;
+    if(next.length===tagChoices.length&&next.every((tag,i)=>tag===tagChoices[i]))return;
+    const focusedButton=document.activeElement;
+    const focusedTag=focusedButton&&options.contains(focusedButton)
+      ? (focusedButton.dataset.tag===''?null:tagChoices[Number(focusedButton.dataset.tag)])
+      : undefined;
+    tagChoices=next;
+    options.replaceChildren();
+    if(!next.length){
+      if(focusedTag!==undefined)search.focus();
+      return;
+    }
+    [null,...next].forEach((tag,index)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=tag??'すべて';
+      button.dataset.tag=tag===null?'':String(index-1);
+      button.setAttribute('aria-controls','faqResults');
+      button.addEventListener('click',()=>{
+        activeTag=tag===activeTag?null:tag;
+        syncTagButtons();
+        draw();
+      });
+      options.append(button);
+      if(focusedTag===tag)button.focus();
+    });
+    if(focusedTag!==undefined&&focusedTag!==null&&!next.includes(focusedTag))options.firstElementChild.focus();
+    syncTagButtons();
+  }
   function draw(){
     if(!content.isConnected||!records)return;
     for(const node of list.querySelectorAll('details')){
@@ -3547,11 +3696,11 @@ async function renderFaq(){
     const terms=faqSearchKey(search.value).trim().split(/\s+/).filter(Boolean);
     const matches=records.filter(({item,tags})=>{
       const haystack=faqSearchKey([item.question,item.answer,item.reading,...tags].join(' '));
-      return terms.every(term=>haystack.includes(term));
+      return (activeTag===null||tags.includes(activeTag))&&terms.every(term=>haystack.includes(term));
     });
     status.textContent=records.length===0?'Ｑ＆Ａはまだ登録されていません。':
       matches.length===0?'検索条件に一致するＱ＆Ａがありません。':
-      terms.length?matches.length+'件のＱ＆Ａが見つかりました。':'全'+records.length+'件 · あいうえお順';
+      (terms.length||activeTag!==null)?matches.length+'件のＱ＆Ａが見つかりました。':'全'+records.length+'件';
     list.innerHTML=matches.map(({item,tags,position})=>
       '<details class="ops-card info-disclosure" data-position="'+position+'"'+(expanded.has(String(position))?' open':'')+'><summary>'+esc(item.question)+'</summary>'+
       '<p class="about-copy">'+esc(item.answer)+'</p>'+
@@ -3561,6 +3710,7 @@ async function renderFaq(){
   await showPublicPageData('faq',({items})=>{
     if(!content.isConnected)return;
     records=[...items].sort(compareFaq).map((item,position)=>({item,tags:faqTags(item),position}));
+    updateTags();
     draw();
   },()=>{if(content.isConnected)status.textContent='Ｑ＆Ａを取得できませんでした。';});
 }
@@ -4527,6 +4677,14 @@ setInterval(()=>{
   if(year)year.textContent=currentJstYear();
   document.querySelectorAll('[data-meeting-date]').forEach(node=>{node.textContent=meetingDisplay()});
   document.querySelectorAll('[data-meeting-status]').forEach(node=>{node.innerHTML=meetingBadge()});
+  const holiday=meetingSchedule().holiday;
+  document.querySelectorAll('[data-meeting-published]').forEach(node=>{node.hidden=holiday});
+  document.querySelectorAll('[data-meeting-location]').forEach(node=>{node.textContent=meetingLocation()||'—';if(node.hasAttribute('data-hide-when-paused'))node.hidden=holiday;});
+  document.querySelectorAll('[data-meeting-notes]').forEach(node=>{
+    const preview=node.hasAttribute('data-hide-when-paused');
+    node.textContent=meetingNotes()||(preview?'':'—');
+    if(preview)node.hidden=!meetingNotes();
+  });
 },30000);
 if(!document.documentElement.hasAttribute('data-meeting-offline')){
   const registerShell=()=>void webAppWorker().catch(()=>{});

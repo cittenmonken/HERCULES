@@ -54,9 +54,11 @@ a{color:#e9d5fa;text-underline-offset:4px}.shell{width:min(100%,620px)}h1{font-s
 @keyframes chew{to{transform:scaleY(.36)}}@keyframes lean{50%{transform:rotate(-9deg) translateY(-3px)}}
 @keyframes tail{50%{transform:rotate(-6deg)}}@keyframes jump{42%{transform:translate(-50%,-48px) rotate(-5deg)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.cat-site-clock{position:absolute;inset:0 0 auto;padding:10px max(16px,env(safe-area-inset-right));text-align:right;background:#1e2744;color:#f9f3e9;min-height:38px;font-size:.8rem;font-variant-numeric:tabular-nums;border-bottom:1px solid #555576}.cat-site-clock+main{margin-top:36px}
 </style>
 </head>
 <body>
+<header class="cat-site-clock"><time id="catClock"></time></header>
 <main class="shell">
 <a href="/HERCULES/photos/">← 写真に戻る</a>
 <h1 id="catName">星空のねこ</h1>
@@ -226,5 +228,7 @@ controls.forEach(button=>{
 refresh();
 statusText.textContent=catName()+'がこちらを見ています。';
 </script>
-</body>
+<script>
+(()=>{const el=document.getElementById('catClock'), fmt=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});function tick(){const now=new Date(),f=Object.fromEntries(fmt.formatToParts(now).map(x=>[x.type,x.value]));el.dateTime=now.toISOString();el.textContent=f.year+'年'+f.month+'月'+f.day+'日（'+f.weekday+'） '+f.hour+'時'+f.minute+'分'+f.second+'秒';}tick();setInterval(tick,1000);})();
+</script></body>
 </html>
